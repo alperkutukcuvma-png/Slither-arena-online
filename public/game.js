@@ -21,7 +21,7 @@ function connect(){const proto=location.protocol==='https:'?'wss':'ws';ws=new We
 document.getElementById('play').onclick=()=>{if(!ws||ws.readyState>=2)connect();else statusEl.textContent='Bağlanılıyor…'};
 document.getElementById('respawn').onclick=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'respawn'}))};
 document.getElementById('hud').addEventListener('click',e=>{if(e.target.id==='immortalToggle'&&isAdmin&&ws?.readyState===1)ws.send(JSON.stringify({type:'toggleImmortal'}))});
-function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${esc(me.name)}</b>${isAdmin?' · YÖNETİCİ':''}<br>Puan: ${Math.floor(me.score||0)}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;
+function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${esc(me.name)}</b>${isAdmin?' · YÖNETİCİ':''}<br>Puan: ${Math.floor(me.score||0)}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Yıldız: ${state.star?'HARİTADA +100':'bekleniyor'}<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;
  const top=[...state.players].sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,10);document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${esc(p.name)} — ${Math.floor(p.score||0)}`).join('<br>')}
 function sendInput(){if(ws?.readyState!==1||!me||!me.alive)return;const dx=mouse.x-w/2,dy=mouse.y-h/2;ws.send(JSON.stringify({type:'input',angle:Math.atan2(dy,dx),boost}))}
 addEventListener('mousemove',e=>mouse={x:e.clientX,y:e.clientY});
@@ -57,8 +57,8 @@ function drawBackground(){
 }
 function drawFood(f,now){const x=f.x,y=f.y,r=Math.max(2.2,(f.r||4)*.95),col=f.color||'#ffcc66';ctx.save();ctx.shadowColor=col;ctx.shadowBlur=10;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r*(1+.08*Math.sin(now*.004+f.x)),0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#ffffff88';ctx.beginPath();ctx.arc(x-r*.28,y-r*.3,Math.max(.7,r*.25),0,TAU);ctx.fill();ctx.restore()}
 function drawStar(s,now){
- if(!s)return;const pulse=1+.12*Math.sin(now*.006),r=17*pulse;
- ctx.save();ctx.translate(s.x,s.y);ctx.rotate(now*.0008);ctx.shadowColor='#ffe36a';ctx.shadowBlur=24;
+ if(!s)return;const pulse=1+.16*Math.sin(now*.006),r=23*pulse;
+ ctx.save();ctx.translate(s.x,s.y);ctx.rotate(now*.0008);ctx.shadowColor='#ffe36a';ctx.shadowBlur=34;
  const points=5;ctx.beginPath();
  for(let i=0;i<points*2;i++){const a=-Math.PI/2+i*Math.PI/points,rr=i%2===0?r:r*.43;const x=Math.cos(a)*rr,y=Math.sin(a)*rr;if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y)}
  ctx.closePath();const gr=ctx.createRadialGradient(-4,-5,1,0,0,r);gr.addColorStop(0,'#fffde0');gr.addColorStop(.35,'#ffe36a');gr.addColorStop(1,'#f59e0b');ctx.fillStyle=gr;ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#fff4b0';ctx.stroke();ctx.restore();
@@ -116,10 +116,14 @@ let prev=performance.now();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;if(now-lastInput>20){sendInput();lastInput=now}if(!state){ctx.fillStyle='#111d2b';ctx.fillRect(0,0,w,h);return}
  smoothPlayers(dt);me=state.players.find(p=>p.id===id)||me;const target=me&&smooth.get(me.id);if(target){const follow=1-Math.exp(-dt*18);cam.x+=(target.x-cam.x)*follow;cam.y+=(target.y-cam.y)*follow;const desired=Math.max(.72,Math.min(1.12,1.12-Math.max(0,(me.length-25))*.0015));cam.zoom+=(desired-cam.zoom)*.025}
  ctx.setTransform(dpr,0,0,dpr,0,0);drawBackground();ctx.save();ctx.translate(w/2-cam.x*cam.zoom,h/2-cam.y*cam.zoom);ctx.scale(cam.zoom,cam.zoom);
- // Draw arena border in world coordinates; field outside remains dark
+ ctx.beginPath();ctx.arc(WORLD/2,WORLD/2,(state.arenaRadius||1465),0,TAU);ctx.clip();
  drawArenaBorder();
- const view={l:cam.x-w/(2*cam.zoom)-60,r:cam.x+w/(2*cam.zoom)+60,t:cam.y-h/(2*cam.zoom)-60,b:cam.y+h/(2*cam.zoom)+60};
+ const view={l:cam.x-w/(2*cam.zoom)-80,r:cam.x+w/(2*cam.zoom)+80,t:cam.y-h/(2*cam.zoom)-80,b:cam.y+h/(2*cam.zoom)+80};
  for(const f of state.food){if(f.x>view.l&&f.x<view.r&&f.y>view.t&&f.y<view.b)drawFood(f,now)}
+ if(state.star)drawStar(state.star,now);
  for(const p of state.players){const sm=smooth.get(p.id);if(sm)drawSnake(p,sm)}
- ctx.restore();radarDraw()}
+ ctx.restore();
+ const screenX=w/2+(WORLD/2-cam.x)*cam.zoom,screenY=h/2+(WORLD/2-cam.y)*cam.zoom,screenR=(state.arenaRadius||1465)*cam.zoom;
+ ctx.save();ctx.fillStyle='#050a11';ctx.beginPath();ctx.rect(0,0,w,h);ctx.arc(screenX,screenY,screenR,0,TAU,true);ctx.fill('evenodd');ctx.restore();
+ radarDraw()}
 requestAnimationFrame(frame);

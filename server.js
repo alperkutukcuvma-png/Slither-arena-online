@@ -37,10 +37,19 @@ const newFood = (x=null,y=null,r=2.4+rand(3.8),color=null) => {
  return {id:crypto.randomUUID(),x,y,r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))],value};
 };
 for(let i=0;i<1150;i++)food.push(newFood());
-let star=null,nextStarAt=Date.now()+18000+rand(17000);
+let star=null,nextStarAt=Date.now()+5000+rand(3000);
 function spawnStar(now){
- const q=randomArenaPoint();
- star={id:crypto.randomUUID(),x:q.x,y:q.y,value:100,spawnedAt:now,expiresAt:now+18000};
+ const active=[...players.values()].filter(p=>p.alive);
+ let q=randomArenaPoint();
+ if(active.length){
+  const target=active[Math.floor(rand(active.length))];
+  for(let attempt=0;attempt<30;attempt++){
+   const a=rand(Math.PI*2),distance=260+rand(260);
+   const x=target.x+Math.cos(a)*distance,y=target.y+Math.sin(a)*distance;
+   if(insideArena(x,y,55)){q={x,y};break;}
+  }
+ }
+ star={id:crypto.randomUUID(),x:q.x,y:q.y,value:100,spawnedAt:now,expiresAt:now+35000};
 }
 
 function insideArena(x,y,pad=0){
@@ -55,7 +64,26 @@ function spawn(p,keepLength=true) {
   p.x=x;p.y=y;p.angle=rand(Math.PI*2);p.length=old;p.segments=[];
   const count=Math.max(22,Math.min(400,Math.round(old/2.5)));
   for(let i=0;i<count;i++)p.segments.push({x:p.x-Math.cos(p.angle)*i*3,y:p.y-Math.sin(p.angle)*i*3});
-  p.alive=true;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
+  p.alive=true;p.droppedLoot=false;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
+}
+function dropSnakeLoot(p){
+ if(p.droppedLoot)return;
+ p.droppedLoot=true;
+ const body=p.segments||[];
+ const pieces=Math.max(8,Math.min(90,Math.ceil(body.length/4)));
+ const totalValue=Math.max(Math.floor(p.score||0),Math.floor((p.length||10)*2));
+ const perValue=Math.max(1,Math.floor(totalValue/pieces));
+ for(let i=0;i<body.length;i+=Math.max(1,Math.floor(body.length/pieces))){
+  const q=body[i];
+  const radius=5.5+Math.min(5,(p.length||10)/100)+rand(2.5);
+  food.push({id:crypto.randomUUID(),x:q.x+(rand(1)-.5)*8,y:q.y+(rand(1)-.5)*8,r:radius,
+   color:FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))],value:perValue+Math.floor(rand(3)),dropped:true});
+ }
+}
+function killPlayer(p){
+ if(!p.alive)return;
+ p.alive=false;
+ dropSnakeLoot(p);
 }
 function snapshot(){
  return {type:"state",world:WORLD,arenaRadius:ARENA_RADIUS,star,immortalMode,
@@ -107,7 +135,7 @@ setInterval(()=>{
   const speed=p.boost?1.674:0.99;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
   if(!insideArena(nextX,nextY,12)){
-   if(!immortalMode&&now>p.invulnerableUntil){p.alive=false;continue;}
+   if(!immortalMode&&now>p.invulnerableUntil){killPlayer(p);continue;}
    // Admin immortality (and brief spawn protection) keeps the player just inside the curved boundary.
    const dx=nextX-WORLD/2,dy=nextY-WORLD/2,dist=Math.hypot(dx,dy)||1,limit=ARENA_RADIUS-12;
    p.x=WORLD/2+dx/dist*limit;p.y=WORLD/2+dy/dist*limit;
@@ -128,14 +156,14 @@ setInterval(()=>{
   if(!immortalMode&&now>p.invulnerableUntil){
    for(let i=14;i<p.segments.length;i+=3){
     const s=p.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-    if(dx*dx+dy*dy<90){p.alive=false;break;}
+    if(dx*dx+dy*dy<90){killPlayer(p);break;}
    }
    if(!p.alive)continue;
    for(const q of players.values()){
     if(q.id===p.id||!q.alive)continue;
     for(let i=5;i<q.segments.length;i+=3){
      const s=q.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-     if(dx*dx+dy*dy<120){p.alive=false;break;}
+     if(dx*dx+dy*dy<120){killPlayer(p);break;}
     }
     if(!p.alive)break;
    }
@@ -145,10 +173,10 @@ setInterval(()=>{
  if(star){
   for(const p of players.values()){
    if(!p.alive)continue;const dx=p.x-star.x,dy=p.y-star.y;
-   if(dx*dx+dy*dy<24*24){p.score=(p.score||0)+100;p.length+=35;star=null;nextStarAt=now+22000+rand(22000);break;}
+   if(dx*dx+dy*dy<34*34){p.score=(p.score||0)+100;p.length+=35;star=null;nextStarAt=now+25000+rand(15000);break;}
   }
  }
- if(!star&&now>=nextStarAt){spawnStar(now);nextStarAt=now+30000+rand(30000);}
+ if(!star&&now>=nextStarAt){spawnStar(now);nextStarAt=now+25000+rand(15000);}
  // Keep the room's food count bounded while retaining boost drops.
  while(food.length>1500)food.shift();
  if(simulationTick%STATE_SEND_EVERY===0){
