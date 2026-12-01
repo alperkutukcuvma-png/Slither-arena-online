@@ -60,7 +60,7 @@ wss.on("connection", ws => {
     let m; try { m=JSON.parse(raw); } catch { return; }
     if (m.type==="join") {
       p.name=String(m.name||"Oyuncu").slice(0,16).replace(/[<>]/g,"");
-      p.skin=Object.prototype.hasOwnProperty.call(SKINS,m.skin)?SKINS[m.skin]:SKINS.emerald;
+      p.skin=Object.prototype.hasOwnProperty.call(SKINS,m.skin)?m.skin:"emerald";
       const supplied=Buffer.from(typeof m.adminKey==="string"?m.adminKey:"");
       const expected=Buffer.from(ADMIN_KEY);
       p.isAdmin=!!ADMIN_KEY && supplied.length===expected.length && crypto.timingSafeEqual(supplied,expected);
