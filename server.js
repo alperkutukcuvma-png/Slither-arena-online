@@ -5,125 +5,143 @@ const crypto = require("crypto");
 
 const app = express();
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
 app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
 const MAX_PLAYERS = 20;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WORLD = 3000;
-const TICK = 50; // authoritative simulation at 20 Hz; client interpolates between snapshots
+const CORNER_RADIUS = 235;
+const TICK = 40; // 25 Hz authoritative simulation
 const players = new Map();
 const food = [];
 const SKINS = {
-  emerald:"#35d0a0", ruby:"#f06c9b", ocean:"#45a6ff",
-  sunset:"#ff9b54", violet:"#a78bfa", gold:"#f7c85b",
-  ice:"#8de5ef", neon:"#b7f34a"
+  emerald:"#17c995", ruby:"#e83d70", ocean:"#167ee8", sunset:"#f05a28",
+  violet:"#783de0", gold:"#d99b16", ice:"#49c6df", neon:"#85c91c"
 };
-let immortalMode = false; // optional room-wide setting, host/admin can toggle via UI
+let immortalMode = false;
 
-for (let i = 0; i < 900; i++) {
-  food.push({ id: crypto.randomUUID(), x: Math.random()*WORLD, y: Math.random()*WORLD, r: 3 + Math.random()*3 });
-}
-const rand = n => Math.random()*n;
+const rand = n => Math.random() * n;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
-const send = (ws, data) => { if (ws.readyState === 1) ws.send(JSON.stringify(data)); };
+const send = (ws,data) => { if(ws.readyState===1) ws.send(JSON.stringify(data)); };
+const newFood = (x=rand(WORLD),y=rand(WORLD),r=3+rand(3),color="#ffca60") =>
+  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color});
 
-function spawn(p, keepLength = true) {
-  const old = keepLength ? Math.max(10, p.length || 10) : 10;
-  p.x = 120 + rand(WORLD-240); p.y = 120 + rand(WORLD-240);
-  p.angle = rand(Math.PI*2);
-  p.length = old;
-  p.segments = [];
-  const count = Math.max(10, Math.min(220, Math.round(old/3)));
-  for (let i=0;i<count;i++) p.segments.push({x:p.x-Math.cos(p.angle)*i*3, y:p.y-Math.sin(p.angle)*i*3});
-  p.alive = true;
-  p.invulnerableUntil = Date.now() + 1600;
+for(let i=0;i<950;i++) food.push(newFood());
+
+function insideRoundedArena(x,y,pad=0) {
+  const half=WORLD/2, radius=CORNER_RADIUS-pad;
+  if(radius<=0) return false;
+  const ax=Math.abs(x-half), ay=Math.abs(y-half), straight=half-radius;
+  if(ax>half-pad || ay>half-pad) return false;
+  const dx=Math.max(0,ax-straight), dy=Math.max(0,ay-straight);
+  return dx*dx+dy*dy<=radius*radius;
 }
-function snapshot() {
-  return {
-    type:"state", world:WORLD, immortalMode,
-    players:[...players.values()].map(p=>({
-      id:p.id,name:p.name,x:p.x,y:p.y,angle:p.angle,length:p.length,skin:p.skin,
-      alive:p.alive,segments:p.segments,invulnerable:p.invulnerableUntil>Date.now(),isAdmin:!!p.isAdmin
-    })),
-    food
-  };
+function spawn(p,keepLength=true) {
+  const old=keepLength?Math.max(10,p.length||10):10;
+  let x,y,tries=0;
+  do{x=180+rand(WORLD-360);y=180+rand(WORLD-360);tries++}
+  while(!insideRoundedArena(x,y,35)&&tries<100);
+  p.x=x;p.y=y;p.angle=rand(Math.PI*2);p.length=old;p.segments=[];
+  const count=Math.max(10,Math.min(220,Math.round(old/3)));
+  for(let i=0;i<count;i++)p.segments.push({x:p.x-Math.cos(p.angle)*i*3,y:p.y-Math.sin(p.angle)*i*3});
+  p.alive=true;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
 }
-wss.on("connection", ws => {
-  if (players.size >= MAX_PLAYERS) { send(ws,{type:"error",message:"Oda dolu (20/20)."}); ws.close(); return; }
-  const id = crypto.randomUUID();
-  const p = { id, ws, name:"Oyuncu", x:0,y:0,angle:0,length:10,segments:[],alive:true,lastInput:Date.now(),targetAngle:0,boost:false,invulnerableUntil:0,skin:SKINS.emerald };
-  spawn(p,false); players.set(id,p);
-  send(ws,{type:"welcome",id,maxPlayers:MAX_PLAYERS});
-  ws.on("message", raw => {
-    let m; try { m=JSON.parse(raw); } catch { return; }
-    if (m.type==="join") {
-      p.name=String(m.name||"Oyuncu").slice(0,16).replace(/[<>]/g,"");
-      p.skin=Object.prototype.hasOwnProperty.call(SKINS,m.skin)?m.skin:"emerald";
-      const supplied=Buffer.from(typeof m.adminKey==="string"?m.adminKey:"");
-      const expected=Buffer.from(ADMIN_KEY);
-      p.isAdmin=!!ADMIN_KEY && supplied.length===expected.length && crypto.timingSafeEqual(supplied,expected);
-      send(ws,{type:"role",isAdmin:p.isAdmin});
-    }
-    if (m.type==="input") {
-      if (Number.isFinite(m.angle)) p.targetAngle=m.angle;
-      p.boost=!!m.boost;
-    }
-    if (m.type==="respawn" && !p.alive) spawn(p,true);
-    if (m.type==="toggleImmortal" && p.isAdmin) {
-      immortalMode=!immortalMode;
-      for (const client of players.values()) send(client.ws,{type:"notice",message:`Ölümsüzlük ${immortalMode?"açıldı":"kapatıldı"}.`});
-    }
-  });
-  ws.on("close",()=>players.delete(id));
+function snapshot(){
+ return {type:"state",world:WORLD,immortalMode,
+  players:[...players.values()].map(p=>({
+   id:p.id,name:p.name,x:p.x,y:p.y,angle:p.angle,length:p.length,skin:p.skin,
+   alive:p.alive,segments:p.segments,invulnerable:p.invulnerableUntil>Date.now(),isAdmin:!!p.isAdmin
+  })),food};
+}
+wss.on("connection",ws=>{
+ if(players.size>=MAX_PLAYERS){send(ws,{type:"error",message:"Oda dolu (20/20)."});ws.close();return;}
+ const id=crypto.randomUUID();
+ const p={id,ws,name:"Oyuncu",x:0,y:0,angle:0,length:10,segments:[],alive:true,
+  lastInput:Date.now(),targetAngle:0,boost:false,invulnerableUntil:0,skin:"emerald",isAdmin:false,lastDrop:0};
+ spawn(p,false);players.set(id,p);send(ws,{type:"welcome",id,maxPlayers:MAX_PLAYERS});
+ ws.on("message",raw=>{
+  let m;try{m=JSON.parse(raw)}catch{return}
+  if(!m||typeof m.type!=="string")return;
+  if(m.type==="join"){
+   p.name=String(m.name||"Oyuncu").slice(0,16).replace(/[<>]/g,"");
+   p.skin=Object.prototype.hasOwnProperty.call(SKINS,m.skin)?m.skin:"emerald";
+   const supplied=Buffer.from(typeof m.adminKey==="string"?m.adminKey:"");
+   const expected=Buffer.from(ADMIN_KEY);
+   p.isAdmin=!!ADMIN_KEY&&supplied.length===expected.length&&crypto.timingSafeEqual(supplied,expected);
+   send(ws,{type:"role",isAdmin:p.isAdmin});
+  } else if(m.type==="input"){
+   if(Number.isFinite(m.angle))p.targetAngle=m.angle;
+   p.boost=!!m.boost;
+   p.lastInput=Date.now();
+  } else if(m.type==="respawn"&&!p.alive){spawn(p,true)}
+  else if(m.type==="toggleImmortal"&&p.isAdmin){
+   immortalMode=!immortalMode;
+   for(const client of players.values())send(client.ws,{type:"notice",message:`Ölümsüzlük ${immortalMode?"açıldı":"kapatıldı"}.`});
+  }
+ });
+ ws.on("close",()=>players.delete(id));
+ ws.on("error",()=>players.delete(id));
 });
 
 setInterval(()=>{
-  const now=Date.now();
-  for (const p of players.values()) {
-    if (!p.alive) continue;
-    let d=p.targetAngle-p.angle;
-    while(d>Math.PI)d-=Math.PI*2;
-    while(d< -Math.PI)d+=Math.PI*2;
-    p.angle += clamp(d,-0.12,0.12);
-    const speed=p.boost?4.2:2.65;
-    const nextX=p.x+Math.cos(p.angle)*speed;
-    const nextY=p.y+Math.sin(p.angle)*speed;
-    const wallRadius=9;
-    if(nextX<wallRadius || nextY<wallRadius || nextX>WORLD-wallRadius || nextY>WORLD-wallRadius) {
-      if(!immortalMode && now>p.invulnerableUntil) { p.alive=false; continue; }
-      p.x=clamp(nextX,wallRadius,WORLD-wallRadius);
-      p.y=clamp(nextY,wallRadius,WORLD-wallRadius);
-    } else { p.x=nextX; p.y=nextY; }
-    p.segments.unshift({x:p.x,y:p.y});
-    const wanted=Math.max(10,Math.min(220,Math.round(p.length/3)));
-    while(p.segments.length>wanted)p.segments.pop();
-    if(p.boost && p.length>12 && Math.random()<0.12)p.length-=0.05;
-    for(let i=food.length-1;i>=0;i--){
-      const f=food[i], dx=p.x-f.x,dy=p.y-f.y;
-      if(dx*dx+dy*dy<100){p.length+=1;food.splice(i,1);food.push({id:crypto.randomUUID(),x:rand(WORLD),y:rand(WORLD),r:3+rand(3)});}
-    }
-    if(!immortalMode && now>p.invulnerableUntil){
-      // Self-collision: skip the neck near the head.
-      for(let i=12;i<p.segments.length;i+=3){
-        const s=p.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-        if(dx*dx+dy*dy<64){p.alive=false;break;}
-      }
-      if(!p.alive) continue;
-      for(const q of players.values()){
-        if(q.id===p.id||!q.alive)continue;
-        for(let i=5;i<q.segments.length;i+=3){
-          const s=q.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-          if(dx*dx+dy*dy<100){p.alive=false;break;}
-        }
-        if(!p.alive)break;
-      }
-    }
+ const now=Date.now();
+ for(const p of players.values()){
+  if(!p.alive)continue;
+  let d=p.targetAngle-p.angle;
+  while(d>Math.PI)d-=Math.PI*2;
+  while(d< -Math.PI)d+=Math.PI*2;
+  p.angle+=clamp(d,-0.115,0.115);
+  const speed=p.boost?4.65:2.75;
+  const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
+  if(!insideRoundedArena(nextX,nextY,12)){
+   if(!immortalMode&&now>p.invulnerableUntil){p.alive=false;continue;}
+   // Admin immortality (and brief spawn protection) keeps the player just inside the curved boundary.
+   const cx=WORLD/2,cy=WORLD/2,half=WORLD/2-14,r=CORNER_RADIUS-14;
+   p.x=clamp(nextX,14,WORLD-14);p.y=clamp(nextY,14,WORLD-14);
+   if(!insideRoundedArena(p.x,p.y,12)){
+    const dx=p.x-cx,dy=p.y-cy,dist=Math.hypot(dx,dy)||1;
+    const cornerX=Math.sign(dx)*(half-r),cornerY=Math.sign(dy)*(half-r);
+    const vx=p.x-(cx+cornerX),vy=p.y-(cy+cornerY),len=Math.hypot(vx,vy)||1;
+    p.x=clamp(cx+cornerX+vx/len*r,14,WORLD-14);
+    p.y=clamp(cy+cornerY+vy/len*r,14,WORLD-14);
+   }
+  } else {p.x=nextX;p.y=nextY;}
+  p.segments.unshift({x:p.x,y:p.y});
+  const wanted=Math.max(10,Math.min(220,Math.round(p.length/3)));
+  while(p.segments.length>wanted)p.segments.pop();
+  // Boost leaves collectible mass behind the tail and consumes length.
+  if(p.boost&&p.length>12&&now-p.lastDrop>115){
+   p.lastDrop=now;p.length=Math.max(10,p.length-.42);
+   const tail=p.segments[p.segments.length-1]||{x:p.x,y:p.y};
+   food.push(newFood(tail.x+(rand(1)-.5)*10,tail.y+(rand(1)-.5)*10,4.2,SKINS[p.skin]));
   }
-  const state=JSON.stringify(snapshot());
-  for(const p of players.values()) if(p.ws.readyState===1)p.ws.send(state);
+  for(let i=food.length-1;i>=0;i--){
+   const f=food[i],dx=p.x-f.x,dy=p.y-f.y;
+   if(dx*dx+dy*dy<145){p.length+=1;food.splice(i,1);food.push(newFood());}
+  }
+  if(!immortalMode&&now>p.invulnerableUntil){
+   for(let i=14;i<p.segments.length;i+=3){
+    const s=p.segments[i],dx=p.x-s.x,dy=p.y-s.y;
+    if(dx*dx+dy*dy<90){p.alive=false;break;}
+   }
+   if(!p.alive)continue;
+   for(const q of players.values()){
+    if(q.id===p.id||!q.alive)continue;
+    for(let i=5;i<q.segments.length;i+=3){
+     const s=q.segments[i],dx=p.x-s.x,dy=p.y-s.y;
+     if(dx*dx+dy*dy<120){p.alive=false;break;}
+    }
+    if(!p.alive)break;
+   }
+  }
+ }
+ // Keep the room's food count bounded while retaining boost drops.
+ while(food.length>1500)food.shift();
+ const state=JSON.stringify(snapshot());
+ for(const p of players.values())if(p.ws.readyState===1)p.ws.send(state);
 },TICK);
 
-app.get("/health",(req,res)=>res.json({ok:true,players:players.size,maxPlayers:MAX_PLAYERS}));
-server.listen(PORT,()=>console.log(`Slither Arena listening on ${PORT}`));
+app.get("/health",(req,res)=>res.json({ok:true,players:players.size,maxPlayers:MAX_PLAYERS,immortalMode}));
+server.listen(PORT,()=>console.log(`Slither Arena 3D listening on ${PORT}`));
