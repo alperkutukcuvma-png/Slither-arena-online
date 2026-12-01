@@ -144,4 +144,4 @@ setInterval(()=>{
 },TICK);
 
 app.get("/health",(req,res)=>res.json({ok:true,players:players.size,maxPlayers:MAX_PLAYERS,immortalMode}));
-server.listen(PORT,()=>console.log(`Slither Arena 3D listening on ${PORT}`));
+server.listen(PORT,()=>console.log(`Slither Arena Online listening on ${PORT}`));
