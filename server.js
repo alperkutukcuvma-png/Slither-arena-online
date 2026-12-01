@@ -11,10 +11,10 @@ app.use(express.static("public"));
 const PORT = process.env.PORT || 3000;
 const MAX_PLAYERS = 20;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
-const WORLD = 3000;
+const WORLD = 6000;
 const ARENA_RADIUS = WORLD/2 - 35;
-const TICK = 10; // 100 Hz authoritative simulation (10 ms fixed step)
-const STATE_SEND_EVERY = 2; // send snapshots at 50 Hz to limit network traffic
+const TICK = 8; // 125 Hz authoritative simulation
+const STATE_SEND_EVERY = 2; // 62.5 Hz snapshots
 const players = new Map();
 const food = [];
 const SKINS = {
@@ -36,7 +36,7 @@ const newFood = (x=null,y=null,r=2.4+rand(3.8),color=null) => {
  const value=Math.max(1,Math.round(r*r/5));
  return {id:crypto.randomUUID(),x,y,r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))],value};
 };
-for(let i=0;i<1150;i++)food.push(newFood());
+for(let i=0;i<3000;i++)food.push(newFood());
 let star=null,nextStarAt=Date.now()+5000+rand(3000);
 function spawnStar(now){
  const active=[...players.values()].filter(p=>p.alive);
@@ -64,7 +64,7 @@ function spawn(p,keepLength=true) {
   p.x=x;p.y=y;p.angle=rand(Math.PI*2);p.length=old;p.segments=[];
   const count=Math.max(22,Math.min(400,Math.round(old/2.5)));
   for(let i=0;i<count;i++)p.segments.push({x:p.x-Math.cos(p.angle)*i*3,y:p.y-Math.sin(p.angle)*i*3});
-  p.alive=true;p.droppedLoot=false;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
+  p.alive=true;p.droppedLoot=false;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+2500;
 }
 function dropSnakeLoot(p){
  if(p.droppedLoot)return;
@@ -131,8 +131,8 @@ setInterval(()=>{
   let d=p.targetAngle-p.angle;
   while(d>Math.PI)d-=Math.PI*2;
   while(d< -Math.PI)d+=Math.PI*2;
-  p.angle+=clamp(d,-0.0414,0.0414);
-  const speed=p.boost?1.674:0.99;
+  p.angle+=clamp(d,-0.052,0.052);
+  const speed=p.boost?4.8:2.65;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
   if(!insideArena(nextX,nextY,12)){
    if(!immortalMode&&now>p.invulnerableUntil){killPlayer(p);continue;}
@@ -141,7 +141,7 @@ setInterval(()=>{
    p.x=WORLD/2+dx/dist*limit;p.y=WORLD/2+dy/dist*limit;
   } else {p.x=nextX;p.y=nextY;}
   p.segments.unshift({x:p.x,y:p.y});
-  const wanted=Math.max(88,Math.min(1600,Math.round(p.length/0.625)));
+  const wanted=Math.max(18,Math.min(2600,Math.round(p.length*3.2)));
   while(p.segments.length>wanted)p.segments.pop();
   // Boost leaves collectible mass behind the tail and consumes length.
   if(p.boost&&p.length>12&&now-p.lastDrop>95){
@@ -154,16 +154,13 @@ setInterval(()=>{
    if(dx*dx+dy*dy<(f.r+10)*(f.r+10)){p.length+=f.value*.55;p.score=(p.score||0)+f.value;food.splice(i,1);food.push(newFood());}
   }
   if(!immortalMode&&now>p.invulnerableUntil){
-   for(let i=14;i<p.segments.length;i+=3){
-    const s=p.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-    if(dx*dx+dy*dy<90){killPlayer(p);break;}
-   }
-   if(!p.alive)continue;
+   // Slither-style rule: passing over your own body is safe.
+   // Only collisions with another player's body can kill you.
    for(const q of players.values()){
     if(q.id===p.id||!q.alive)continue;
-    for(let i=5;i<q.segments.length;i+=3){
+    for(let i=9;i<q.segments.length;i+=4){
      const s=q.segments[i],dx=p.x-s.x,dy=p.y-s.y;
-     if(dx*dx+dy*dy<120){killPlayer(p);break;}
+     if(dx*dx+dy*dy<100){killPlayer(p);break;}
     }
     if(!p.alive)break;
    }
@@ -178,7 +175,7 @@ setInterval(()=>{
  }
  if(!star&&now>=nextStarAt){spawnStar(now);nextStarAt=now+25000+rand(15000);}
  // Keep the room's food count bounded while retaining boost drops.
- while(food.length>1500)food.shift();
+ while(food.length>3600)food.shift();
  if(simulationTick%STATE_SEND_EVERY===0){
   const state=JSON.stringify(snapshot());
   for(const p of players.values())if(p.ws.readyState===1)p.ws.send(state);

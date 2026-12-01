@@ -1,10 +1,10 @@
 'use strict';
 const canvas=document.getElementById('game'),ctx=canvas.getContext('2d',{alpha:false});
 const radar=document.getElementById('radar'),rctx=radar.getContext('2d'),statusEl=document.getElementById('status');
-const TAU=Math.PI*2,WORLD=3000;
+const TAU=Math.PI*2,WORLD=6000;
 const colors={emerald:'#17c995',ruby:'#e83d70',ocean:'#167ee8',sunset:'#f05a28',violet:'#783de0',gold:'#d99b16',ice:'#49c6df',neon:'#85c91c'};
 let ws=null,id=null,state=null,me=null,isAdmin=false,boost=false,mouse={x:innerWidth/2,y:innerHeight/2},lastInput=0,lastHud=0;
-let dpr=1,w=innerWidth,h=innerHeight,cam={x:1500,y:1500,zoom:1},smooth=new Map(),foodCache=new Map();
+let dpr=1,w=innerWidth,h=innerHeight,cam={x:3000,y:3000,zoom:1},smooth=new Map(),foodCache=new Map();
 function resize(){dpr=Math.min(devicePixelRatio||1,1.5);w=innerWidth;h=innerHeight;canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);canvas.style.width=w+'px';canvas.style.height=h+'px';ctx.setTransform(dpr,0,0,dpr,0,0)}
 addEventListener('resize',resize);resize();
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -30,7 +30,7 @@ addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;e.preventDefault(
 canvas.addEventListener('touchstart',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
 canvas.addEventListener('touchmove',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
 canvas.addEventListener('touchend',()=>boost=false);
-function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*30);for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
+function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*48);for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
  s.x+=(p.x-s.x)*blend;s.y+=(p.y-s.y)*blend;let da=p.angle-s.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;s.angle+=da*blend;
  s.segments=p.segments.map((q,i)=>{const old=s.segments[i]||s.segments[s.segments.length-1]||q;return{x:old.x+(q.x-old.x)*blend,y:old.y+(q.y-old.y)*blend}})}
  for(const k of smooth.keys())if(!state.players.some(p=>p.id===k))smooth.delete(k)}
@@ -55,7 +55,7 @@ function drawBackground(){
  const g=ctx.createRadialGradient(w/2,h/2,Math.min(w,h)*.2,w/2,h/2,Math.max(w,h)*.8);
  g.addColorStop(0,'#0000');g.addColorStop(1,'#02070db0');ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
 }
-function drawFood(f,now){const x=f.x,y=f.y,r=Math.max(2.2,(f.r||4)*.95),col=f.color||'#ffcc66';ctx.save();ctx.shadowColor=col;ctx.shadowBlur=10;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r*(1+.08*Math.sin(now*.004+f.x)),0,TAU);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle='#ffffff88';ctx.beginPath();ctx.arc(x-r*.28,y-r*.3,Math.max(.7,r*.25),0,TAU);ctx.fill();ctx.restore()}
+function drawFood(f,now){const x=f.x,y=f.y,r=Math.max(2.2,(f.r||4)*.95),col=f.color||'#ffcc66',pulse=.82+.18*(.5+.5*Math.sin(now*.004+f.x*.03));ctx.save();ctx.globalAlpha=.88+.12*pulse;ctx.shadowColor=col;ctx.shadowBlur=17+10*pulse;ctx.fillStyle=col;ctx.beginPath();ctx.arc(x,y,r*(1+.12*Math.sin(now*.004+f.x)),0,TAU);ctx.fill();ctx.shadowBlur=5;ctx.fillStyle='#ffffffcc';ctx.beginPath();ctx.arc(x-r*.28,y-r*.3,Math.max(.8,r*.3),0,TAU);ctx.fill();ctx.restore()}
 function drawStar(s,now){
  if(!s)return;const pulse=1+.16*Math.sin(now*.006),r=23*pulse;
  ctx.save();ctx.translate(s.x,s.y);ctx.rotate(now*.0008);ctx.shadowColor='#ffe36a';ctx.shadowBlur=34;
@@ -113,8 +113,8 @@ function drawArenaBorder(){
 }
 function radarDraw(){if(!state||!me)return;rctx.clearRect(0,0,132,132);rctx.fillStyle='#07111d';rctx.beginPath();rctx.arc(66,66,65,0,TAU);rctx.fill();rctx.save();rctx.beginPath();rctx.arc(66,66,64,0,TAU);rctx.clip();for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=colors[p.skin]||colors.emerald;rctx.beginPath();rctx.arc(p.x/WORLD*128+2,p.y/WORLD*128+2,2.5,0,TAU);rctx.fill()}rctx.restore();rctx.strokeStyle='#9aabba';rctx.beginPath();rctx.arc(66,66,64,0,TAU);rctx.stroke()}
 let prev=performance.now();
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;if(now-lastInput>20){sendInput();lastInput=now}if(!state){ctx.fillStyle='#111d2b';ctx.fillRect(0,0,w,h);return}
- smoothPlayers(dt);me=state.players.find(p=>p.id===id)||me;const target=me&&smooth.get(me.id);if(target){const follow=1-Math.exp(-dt*18);cam.x+=(target.x-cam.x)*follow;cam.y+=(target.y-cam.y)*follow;const desired=Math.max(.72,Math.min(1.12,1.12-Math.max(0,(me.length-25))*.0015));cam.zoom+=(desired-cam.zoom)*.025}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;if(now-lastInput>16){sendInput();lastInput=now}if(!state){ctx.fillStyle='#111d2b';ctx.fillRect(0,0,w,h);return}
+ smoothPlayers(dt);me=state.players.find(p=>p.id===id)||me;const target=me&&smooth.get(me.id);if(target){const follow=1-Math.exp(-dt*26);cam.x+=(target.x-cam.x)*follow;cam.y+=(target.y-cam.y)*follow;const desired=Math.max(.62,Math.min(.98,.98-Math.max(0,(me.length-25))*.0011));cam.zoom+=(desired-cam.zoom)*.025}
  ctx.setTransform(dpr,0,0,dpr,0,0);drawBackground();ctx.save();ctx.translate(w/2-cam.x*cam.zoom,h/2-cam.y*cam.zoom);ctx.scale(cam.zoom,cam.zoom);
  ctx.beginPath();ctx.arc(WORLD/2,WORLD/2,(state.arenaRadius||1465),0,TAU);ctx.clip();
  drawArenaBorder();
