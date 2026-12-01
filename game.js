@@ -32,7 +32,7 @@ addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;sendInput();e.pre
 canvas.addEventListener('touchstart',e=>{if(e.touches[0]){mouse={x:e.touches[0].clientX,y:e.touches[0].clientY};sendInput()}},{passive:true});
 
 canvas.addEventListener('touchend',()=>boost=false);
-function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*(p.id===id?115:72));for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
+function smoothPlayers(dt){if(!state)return;for(const p of state.players){const blend=1-Math.exp(-dt*(p.id===id?115:72));let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
  s.x+=(p.x-s.x)*blend;s.y+=(p.y-s.y)*blend;let da=p.angle-s.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;s.angle+=da*blend;
  s.segments=p.segments.map((q,i)=>{const old=s.segments[i]||s.segments[s.segments.length-1]||q;return{x:old.x+(q.x-old.x)*blend,y:old.y+(q.y-old.y)*blend}})}
  for(const k of smooth.keys())if(!state.players.some(p=>p.id===k))smooth.delete(k)}
