@@ -24,11 +24,13 @@ document.getElementById('hud').addEventListener('click',e=>{if(e.target.id==='im
 function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${esc(me.name)}</b>${isAdmin?' · YÖNETİCİ':''}<br>Puan: ${Math.floor(me.score||0)}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Yıldız: ${state.star?'HARİTADA +100':'bekleniyor'}<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;
  const top=[...state.players].sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,10);document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${esc(p.name)} — ${Math.floor(p.score||0)}`).join('<br>')}
 function sendInput(){if(ws?.readyState!==1||!me||!me.alive)return;const dx=mouse.x-w/2,dy=mouse.y-h/2;ws.send(JSON.stringify({type:'input',angle:Math.atan2(dy,dx),boost}))}
-addEventListener('mousemove',e=>mouse={x:e.clientX,y:e.clientY});
-addEventListener('mousedown',e=>{if(e.button===0)boost=true});addEventListener('mouseup',()=>boost=false);addEventListener('blur',()=>boost=false);
-addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;e.preventDefault()}});addEventListener('keyup',e=>{if(e.code==='Space')boost=false});
-canvas.addEventListener('touchstart',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
-canvas.addEventListener('touchmove',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
+addEventListener('mousemove',e=>{mouse={x:e.clientX,y:e.clientY};sendInput()});
+addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'){mouse={x:e.clientX,y:e.clientY};sendInput()}},{passive:true});
+addEventListener('mousedown',e=>{if(e.button===0){boost=true;sendInput()}});
+addEventListener('mouseup',()=>{boost=false;sendInput()});addEventListener('blur',()=>boost=false);
+addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;sendInput();e.preventDefault()}});addEventListener('keyup',e=>{if(e.code==='Space'){boost=false;sendInput()}});
+canvas.addEventListener('touchstart',e=>{if(e.touches[0]){mouse={x:e.touches[0].clientX,y:e.touches[0].clientY};sendInput()}},{passive:true});
+
 canvas.addEventListener('touchend',()=>boost=false);
 function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*48);for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
  s.x+=(p.x-s.x)*blend;s.y+=(p.y-s.y)*blend;let da=p.angle-s.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;s.angle+=da*blend;

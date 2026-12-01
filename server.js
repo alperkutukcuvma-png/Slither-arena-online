@@ -131,8 +131,8 @@ setInterval(()=>{
   let d=p.targetAngle-p.angle;
   while(d>Math.PI)d-=Math.PI*2;
   while(d< -Math.PI)d+=Math.PI*2;
-  p.angle+=clamp(d,-0.052,0.052);
-  const speed=p.boost?4.8:2.65;
+  p.angle+=clamp(d,-0.12,0.12);
+  const speed=p.boost?4.8:2.4;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
   if(!insideArena(nextX,nextY,12)){
    if(!immortalMode&&now>p.invulnerableUntil){killPlayer(p);continue;}
