@@ -13,7 +13,8 @@ const MAX_PLAYERS = 20;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WORLD = 3000;
 const CORNER_RADIUS = 235;
-const TICK = 1000/30; // 30 Hz authoritative simulation
+const TICK = 10; // 100 Hz authoritative simulation (10 ms fixed step)
+const STATE_SEND_EVERY = 2; // send snapshots at 50 Hz to limit network traffic
 const players = new Map();
 const food = [];
 const SKINS = {
@@ -25,8 +26,9 @@ let immortalMode = false;
 const rand = n => Math.random() * n;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const send = (ws,data) => { if(ws.readyState===1) ws.send(JSON.stringify(data)); };
-const newFood = (x=rand(WORLD),y=rand(WORLD),r=3+rand(3),color="#ffca60") =>
-  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color});
+const FOOD_COLORS = ["#ff5267","#ffb35c","#ffe66d","#65e6a5","#57d8ff","#9b8cff","#f58cff","#f5f7ff"];
+const newFood = (x=rand(WORLD),y=rand(WORLD),r=2.4+rand(3.8),color=null) =>
+  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))]});
 
 for(let i=0;i<950;i++) food.push(newFood());
 
@@ -85,15 +87,17 @@ wss.on("connection",ws=>{
  ws.on("error",()=>players.delete(id));
 });
 
+let simulationTick=0;
 setInterval(()=>{
+ simulationTick++;
  const now=Date.now();
  for(const p of players.values()){
   if(!p.alive)continue;
   let d=p.targetAngle-p.angle;
   while(d>Math.PI)d-=Math.PI*2;
   while(d< -Math.PI)d+=Math.PI*2;
-  p.angle+=clamp(d,-0.138,0.138);
-  const speed=p.boost?5.58:3.30;
+  p.angle+=clamp(d,-0.0414,0.0414);
+  const speed=p.boost?1.674:0.99;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
   if(!insideRoundedArena(nextX,nextY,12)){
    if(!immortalMode&&now>p.invulnerableUntil){p.alive=false;continue;}
@@ -109,7 +113,7 @@ setInterval(()=>{
    }
   } else {p.x=nextX;p.y=nextY;}
   p.segments.unshift({x:p.x,y:p.y});
-  const wanted=Math.max(22,Math.min(400,Math.round(p.length/2.5)));
+  const wanted=Math.max(88,Math.min(1600,Math.round(p.length/0.625)));
   while(p.segments.length>wanted)p.segments.pop();
   // Boost leaves collectible mass behind the tail and consumes length.
   if(p.boost&&p.length>12&&now-p.lastDrop>95){
@@ -139,8 +143,10 @@ setInterval(()=>{
  }
  // Keep the room's food count bounded while retaining boost drops.
  while(food.length>1500)food.shift();
- const state=JSON.stringify(snapshot());
- for(const p of players.values())if(p.ws.readyState===1)p.ws.send(state);
+ if(simulationTick%STATE_SEND_EVERY===0){
+  const state=JSON.stringify(snapshot());
+  for(const p of players.values())if(p.ws.readyState===1)p.ws.send(state);
+ }
 },TICK);
 
 app.get("/health",(req,res)=>res.json({ok:true,players:players.size,maxPlayers:MAX_PLAYERS,immortalMode}));

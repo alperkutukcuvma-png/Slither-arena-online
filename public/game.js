@@ -30,7 +30,7 @@ addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;e.preventDefault(
 canvas.addEventListener('touchstart',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
 canvas.addEventListener('touchmove',e=>{if(e.touches[0])mouse={x:e.touches[0].clientX,y:e.touches[0].clientY}},{passive:true});
 canvas.addEventListener('touchend',()=>boost=false);
-function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*18);for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
+function smoothPlayers(dt){if(!state)return;const blend=1-Math.exp(-dt*24);for(const p of state.players){let s=smooth.get(p.id);if(!s){s={x:p.x,y:p.y,angle:p.angle,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,s)}
  s.x+=(p.x-s.x)*blend;s.y+=(p.y-s.y)*blend;let da=p.angle-s.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;s.angle+=da*blend;
  s.segments=p.segments.map((q,i)=>{const old=s.segments[i]||s.segments[s.segments.length-1]||q;return{x:old.x+(q.x-old.x)*blend,y:old.y+(q.y-old.y)*blend}})}
  for(const k of smooth.keys())if(!state.players.some(p=>p.id===k))smooth.delete(k)}
@@ -84,8 +84,8 @@ function drawSnake(p,sm){
 function drawArenaBorder(){const pad=0;ctx.save();ctx.strokeStyle='#101a25';ctx.lineWidth=22;ctx.beginPath();ctx.roundRect(pad,pad,WORLD,WORLD,235);ctx.stroke();ctx.strokeStyle='#61758a';ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(8,8,WORLD-16,WORLD-16,225);ctx.stroke();ctx.restore()}
 function radarDraw(){if(!state||!me)return;rctx.clearRect(0,0,132,132);rctx.fillStyle='#07111d';rctx.beginPath();rctx.arc(66,66,65,0,TAU);rctx.fill();rctx.save();rctx.beginPath();rctx.arc(66,66,64,0,TAU);rctx.clip();for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=colors[p.skin]||colors.emerald;rctx.beginPath();rctx.arc(p.x/WORLD*128+2,p.y/WORLD*128+2,2.5,0,TAU);rctx.fill()}rctx.restore();rctx.strokeStyle='#9aabba';rctx.beginPath();rctx.arc(66,66,64,0,TAU);rctx.stroke()}
 let prev=performance.now();
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;if(now-lastInput>33){sendInput();lastInput=now}if(!state){ctx.fillStyle='#111d2b';ctx.fillRect(0,0,w,h);return}
- smoothPlayers(dt);me=state.players.find(p=>p.id===id)||me;const target=me&&smooth.get(me.id);if(target){const follow=1-Math.exp(-dt*9);cam.x+=(target.x-cam.x)*follow;cam.y+=(target.y-cam.y)*follow;const desired=Math.max(.72,Math.min(1.12,1.12-Math.max(0,(me.length-25))*.0015));cam.zoom+=(desired-cam.zoom)*.025}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-prev)/1000);prev=now;if(now-lastInput>20){sendInput();lastInput=now}if(!state){ctx.fillStyle='#111d2b';ctx.fillRect(0,0,w,h);return}
+ smoothPlayers(dt);me=state.players.find(p=>p.id===id)||me;const target=me&&smooth.get(me.id);if(target){const follow=1-Math.exp(-dt*14);cam.x+=(target.x-cam.x)*follow;cam.y+=(target.y-cam.y)*follow;const desired=Math.max(.72,Math.min(1.12,1.12-Math.max(0,(me.length-25))*.0015));cam.zoom+=(desired-cam.zoom)*.025}
  ctx.setTransform(dpr,0,0,dpr,0,0);drawBackground();ctx.save();ctx.translate(w/2-cam.x*cam.zoom,h/2-cam.y*cam.zoom);ctx.scale(cam.zoom,cam.zoom);
  // Draw arena border in world coordinates; field outside remains dark
  drawArenaBorder();
