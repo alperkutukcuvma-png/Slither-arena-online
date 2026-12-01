@@ -1,9 +1,9 @@
 <!doctype html>
 <html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Slither Arena Online</title><style>
-*{box-sizing:border-box}body{margin:0;background:#07111d;color:#eef7ff;font:15px system-ui;overflow:hidden}
-canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
-.panel{position:fixed;z-index:2;background:#102235eF;border:1px solid #29445d;border-radius:12px;padding:12px;box-shadow:0 8px 30px #0006}
+*{box-sizing:border-box}body{margin:0;background:#101923;color:#eef7ff;font:15px system-ui;overflow:hidden}
+canvas{display:block;width:100vw;height:100vh;cursor:crosshair;background:radial-gradient(ellipse at center,#263442 0%,#17232f 58%,#0c141d 100%)}
+.panel{position:fixed;z-index:2;background:linear-gradient(145deg,#172b3beF,#0b1725f2);border:1px solid #38536a;border-radius:13px;padding:12px;box-shadow:0 8px 30px #0008}
 #join{left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);display:grid;gap:10px}
 input,button,select{padding:11px;border-radius:8px;border:1px solid #456078;background:#091827;color:white;font:inherit}
 select{width:100%}
@@ -59,63 +59,123 @@ document.getElementById('hud').addEventListener('pointerdown',e=>{
  e.preventDefault();
  ws.send(JSON.stringify({type:'toggleImmortal'}));
 });
-const skinColors={emerald:"#35d0a0",ruby:"#f06c9b",ocean:"#45a6ff",sunset:"#ff9b54",violet:"#a78bfa",gold:"#f7c85b",ice:"#8de5ef",neon:"#b7f34a"};
+
+const skinColors={
+ emerald:["#24c78b","#75ffd0"], ruby:["#ed426f","#ffb0c4"],
+ ocean:["#167ee8","#8be2ff"], sunset:["#f05a28","#ffd166"],
+ violet:["#7139d8","#d9a7ff"], gold:["#d99b16","#fff0a0"],
+ ice:["#49c6df","#e0ffff"], neon:["#85c91c","#e7ff85"]
+};
 const smooth=new Map();
-let lastFrame=performance.now();
-function draw(now=performance.now()){
- requestAnimationFrame(draw);
- const dt=Math.min(50,now-lastFrame); lastFrame=now;
- const blend=1-Math.pow(0.0008,dt/16.67);
- ctx.clearRect(0,0,innerWidth,innerHeight);
- ctx.fillStyle='#07111d';ctx.fillRect(0,0,innerWidth,innerHeight);
- if(!state)return;
- // Smooth player head positions and segment trails between 20 Hz server snapshots.
- for(const p of state.players){
-   let r=smooth.get(p.id);
-   if(!r){r={x:p.x,y:p.y,segments:p.segments.map(s=>({x:s.x,y:s.y}))};smooth.set(p.id,r);}
-   r.x+=(p.x-r.x)*blend; r.y+=(p.y-r.y)*blend;
-   const n=Math.min(p.segments.length,220);
-   if(r.segments.length!==n) r.segments=p.segments.slice(0,n).map(s=>({x:s.x,y:s.y}));
-   for(let i=0;i<n;i++){
-     const target=p.segments[i],seg=r.segments[i];
-     seg.x+=(target.x-seg.x)*blend; seg.y+=(target.y-seg.y)*blend;
+let lastFrame=performance.now(), camera={x:1500,y:1500};
+const TAU=Math.PI*2;
+function hexToRgb(hex){const n=parseInt(hex.slice(1),16);return {r:(n>>16)&255,g:(n>>8)&255,b:n&255};}
+function glow(x,y,r,color,alpha=1){
+ const g=ctx.createRadialGradient(x,y,0,x,y,r);
+ g.addColorStop(0,`rgba(${color.r},${color.g},${color.b},${.42*alpha})`);
+ g.addColorStop(.35,`rgba(${color.r},${color.g},${color.b},${.16*alpha})`);
+ g.addColorStop(1,`rgba(${color.r},${color.g},${color.b},0)`);
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+}
+function drawBackground(cx,cy,w,h){
+ ctx.fillStyle="#17232e";ctx.fillRect(0,0,w,h);
+ // Soft atmospheric shading and subtle, irregular floor texture.
+ const g=ctx.createRadialGradient(w*.5,h*.46,Math.min(w,h)*.08,w*.5,h*.46,Math.max(w,h)*.78);
+ g.addColorStop(0,"#293947");g.addColorStop(.55,"#1b2935");g.addColorStop(1,"#0b141d");
+ ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
+ const step=78;
+ const x0=Math.floor(cx/step)*step-step*2, y0=Math.floor(cy/step)*step-step*2;
+ ctx.save();ctx.globalAlpha=.13;ctx.strokeStyle="#526574";ctx.lineWidth=1;
+ for(let x=x0;x<cx+w/2+step*2;x+=step){
+   for(let y=y0;y<cy+h/2+step*2;y+=step){
+     const px=x-cx+w/2,py=y-cy+h/2;
+     if(px< -step||py< -step||px>w+step||py>h+step)continue;
+     ctx.beginPath();ctx.arc(px,py,1.1,0,TAU);ctx.stroke();
    }
- }
- for(const key of [...smooth.keys()]) if(!state.players.some(p=>p.id===key)) smooth.delete(key);
- const myRender=me?smooth.get(me.id):null;
- const cx=myRender?.x??state.world/2,cy=myRender?.y??state.world/2;
- ctx.save();ctx.translate(innerWidth/2-cx*scale,innerHeight/2-cy*scale);ctx.scale(scale,scale);
- // World boundary is visible and lethal.
- ctx.fillStyle='#091827';ctx.fillRect(0,0,state.world,state.world);
- ctx.strokeStyle='#e05b6b';ctx.lineWidth=12;ctx.strokeRect(0,0,state.world,state.world);
- ctx.strokeStyle='#142a3d';ctx.lineWidth=1;
- const left=Math.max(0,Math.floor((cx-innerWidth/(2*scale))/100)*100);
- const right=Math.min(state.world,Math.ceil((cx+innerWidth/(2*scale))/100)*100);
- const top=Math.max(0,Math.floor((cy-innerHeight/(2*scale))/100)*100);
- const bottom=Math.min(state.world,Math.ceil((cy+innerHeight/(2*scale))/100)*100);
- for(let x=left;x<=right;x+=100){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke()}
- for(let y=top;y<=bottom;y+=100){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke()}
- for(const f of state.food){
-   if(Math.abs(f.x-cx)>innerWidth/(2*scale)+30||Math.abs(f.y-cy)>innerHeight/(2*scale)+30)continue;
-   ctx.fillStyle='#f7c85b';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
- }
- for(const p of state.players){
-   if(!p.alive)continue;
-   const r=smooth.get(p.id);if(!r)continue;
-   const color=skinColors[p.skin]||'#35d0a0';
-   const segs=r.segments;
-   // Draw tail-to-head with subtle highlight for a smoother, polished snake.
-   for(let i=segs.length-1;i>=0;i--){
-     const s=segs[i],fade=0.68+0.32*(1-i/Math.max(1,segs.length));
-     ctx.globalAlpha=fade;ctx.fillStyle=color;ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);ctx.fill();
-     ctx.globalAlpha=1;
-     if(i%5===0){ctx.fillStyle='rgba(255,255,255,.16)';ctx.beginPath();ctx.arc(s.x-2,s.y-2,2.2,0,Math.PI*2);ctx.fill();}
-   }
-   ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText(p.name,r.x+10,r.y-12);
  }
  ctx.restore();
- rctx.clearRect(0,0,150,150);rctx.strokeStyle='#6c879d';rctx.beginPath();rctx.arc(75,75,72,0,Math.PI*2);rctx.stroke();
- for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=skinColors[p.skin]||'#35d0a0';rctx.beginPath();rctx.arc(p.x/state.world*140+5,p.y/state.world*140+5,3,0,Math.PI*2);rctx.fill();}
+}
+function drawFood(f){
+ const c=hexToRgb(f.color||"#ffcf55");
+ glow(f.x,f.y,Math.max(16,f.r*4),c,.9);
+ ctx.save();ctx.shadowColor=f.color||"#ffcf55";ctx.shadowBlur=12;
+ const g=ctx.createRadialGradient(f.x-f.r*.35,f.y-f.r*.4,1,f.x,f.y,f.r*1.4);
+ g.addColorStop(0,"#ffffff");g.addColorStop(.28,f.color||"#ffcf55");g.addColorStop(1,"#b66b27");
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(f.x,f.y,f.r*1.25,0,TAU);ctx.fill();ctx.restore();
+}
+function drawSnake(p,r){
+ const palette=skinColors[p.skin]||skinColors.emerald;
+ const body=palette[0],highlight=palette[1],segs=r.segments;
+ if(!segs.length)return;
+ const head=r;
+ const radius=8.8;
+ // Coloured aura under the body.
+ const c=hexToRgb(body);
+ for(let i=0;i<segs.length;i+=4){const q=segs[i];glow(q.x,q.y,17,c,.34);}
+ // Continuous, rounded body stroke avoids the "beads on a string" look.
+ ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
+ ctx.beginPath();for(let i=segs.length-1;i>=0;i--){const q=segs[i];if(i===segs.length-1)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);}
+ ctx.strokeStyle="#080d14";ctx.lineWidth=radius*2.35;ctx.stroke();
+ const grad=ctx.createLinearGradient(head.x-10,head.y-12,head.x+10,head.y+12);
+ grad.addColorStop(0,highlight);grad.addColorStop(.38,body);grad.addColorStop(1,body);
+ ctx.strokeStyle=grad;ctx.lineWidth=radius*2;ctx.stroke();
+ // Subtle repeated highlights along the body.
+ for(let i=5;i<segs.length;i+=5){
+   const q=segs[i];ctx.globalAlpha=.25;ctx.fillStyle=highlight;
+   ctx.beginPath();ctx.arc(q.x-radius*.25,q.y-radius*.32,radius*.36,0,TAU);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ // Head, with direction-based eyes.
+ const a=p.angle||0, fx=Math.cos(a),fy=Math.sin(a),px=-fy,py=fx;
+ ctx.shadowColor=body;ctx.shadowBlur=14;ctx.fillStyle=body;
+ ctx.beginPath();ctx.arc(head.x,head.y,radius*1.13,0,TAU);ctx.fill();ctx.shadowBlur=0;
+ for(const side of [-1,1]){
+   const ex=head.x+fx*4+px*side*5.2,ey=head.y+fy*4+py*side*5.2;
+   ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(ex,ey,3.6,0,TAU);ctx.fill();
+   ctx.fillStyle="#10131b";ctx.beginPath();ctx.arc(ex+fx*1.1,ey+fy*1.1,1.85,0,TAU);ctx.fill();
+ }
+ ctx.restore();
+ // Player name with a soft dark outline.
+ ctx.save();ctx.font="bold 13px system-ui";ctx.textAlign="center";
+ ctx.lineWidth=3;ctx.strokeStyle="#101820";ctx.strokeText(p.name,head.x,head.y-18);
+ ctx.fillStyle="#f7fbff";ctx.fillText(p.name,head.x,head.y-18);ctx.restore();
+}
+function draw(now=performance.now()){
+ requestAnimationFrame(draw);
+ const dt=Math.min(50,now-lastFrame);lastFrame=now;
+ const blend=1-Math.pow(.0008,dt/16.67);
+ const w=innerWidth,h=innerHeight;
+ ctx.clearRect(0,0,w,h);
+ if(!state){drawBackground(0,0,w,h);return;}
+ for(const p of state.players){
+   let r=smooth.get(p.id);
+   if(!r){r={x:p.x,y:p.y,angle:p.angle||0,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,r);}
+   r.x+=(p.x-r.x)*blend;r.y+=(p.y-r.y)*blend;
+   let da=(p.angle||0)-r.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;r.angle+=da*blend;
+   r.segments=p.segments.slice(0,260).map((q,i)=>{const old=r.segments[i]||q;return {x:old.x+(q.x-old.x)*blend,y:old.y+(q.y-old.y)*blend};});
+ }
+ for(const key of [...smooth.keys()])if(!state.players.some(p=>p.id===key))smooth.delete(key);
+ const meRender=me?smooth.get(me.id):null;
+ const targetX=meRender?.x??state.world/2,targetY=meRender?.y??state.world/2;
+ camera.x+=(targetX-camera.x)*Math.min(1,dt/95);camera.y+=(targetY-camera.y)*Math.min(1,dt/95);
+ const zoom=scale;
+ drawBackground(camera.x,camera.y,w,h);
+ ctx.save();ctx.translate(w/2-camera.x*zoom,h/2-camera.y*zoom);ctx.scale(zoom,zoom);
+ // World floor and clear arena boundary.
+ ctx.fillStyle="#17232e";ctx.fillRect(0,0,state.world,state.world);
+ ctx.strokeStyle="#f04f69";ctx.lineWidth=10;ctx.shadowColor="#ff315b";ctx.shadowBlur=15;
+ ctx.strokeRect(0,0,state.world,state.world);ctx.shadowBlur=0;
+ for(const f of state.food){
+   if(Math.abs(f.x-camera.x)>w/(2*zoom)+50||Math.abs(f.y-camera.y)>h/(2*zoom)+50)continue;
+   drawFood(f);
+ }
+ for(const p of state.players){if(!p.alive)continue;const r=smooth.get(p.id);if(r)drawSnake({...p,angle:r.angle},r);}
+ ctx.restore();
+ // Radar: clean and unobtrusive.
+ rctx.clearRect(0,0,150,150);rctx.fillStyle="#07121dcc";rctx.beginPath();rctx.arc(75,75,73,0,TAU);rctx.fill();
+ rctx.strokeStyle="#8ba3b7";rctx.lineWidth=1;rctx.beginPath();rctx.arc(75,75,72,0,TAU);rctx.stroke();
+ for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=(skinColors[p.skin]||skinColors.emerald)[0];rctx.beginPath();rctx.arc(p.x/state.world*140+5,p.y/state.world*140+5,3,0,TAU);rctx.fill();}
 }
 requestAnimationFrame(draw);
+
 </script></body></html>
