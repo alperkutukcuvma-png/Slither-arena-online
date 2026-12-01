@@ -10,6 +10,7 @@ app.use(express.static("public"));
 
 const PORT = process.env.PORT || 3000;
 const MAX_PLAYERS = 20;
+const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WORLD = 3000;
 const TICK = 50;
 const players = new Map();
@@ -39,7 +40,7 @@ function snapshot() {
     type:"state", world:WORLD, immortalMode,
     players:[...players.values()].map(p=>({
       id:p.id,name:p.name,x:p.x,y:p.y,angle:p.angle,length:p.length,
-      alive:p.alive,segments:p.segments,invulnerable:p.invulnerableUntil>Date.now()
+      alive:p.alive,segments:p.segments,invulnerable:p.invulnerableUntil>Date.now(),isAdmin:!!p.isAdmin
     })),
     food
   };
@@ -52,13 +53,22 @@ wss.on("connection", ws => {
   send(ws,{type:"welcome",id,maxPlayers:MAX_PLAYERS});
   ws.on("message", raw => {
     let m; try { m=JSON.parse(raw); } catch { return; }
-    if (m.type==="join") p.name=String(m.name||"Oyuncu").slice(0,16).replace(/[<>]/g,"");
+    if (m.type==="join") {
+      p.name=String(m.name||"Oyuncu").slice(0,16).replace(/[<>]/g,"");
+      const supplied=Buffer.from(typeof m.adminKey==="string"?m.adminKey:"");
+      const expected=Buffer.from(ADMIN_KEY);
+      p.isAdmin=!!ADMIN_KEY && supplied.length===expected.length && crypto.timingSafeEqual(supplied,expected);
+      send(ws,{type:"role",isAdmin:p.isAdmin});
+    }
     if (m.type==="input") {
       if (Number.isFinite(m.angle)) p.targetAngle=m.angle;
       p.boost=!!m.boost;
     }
     if (m.type==="respawn" && !p.alive) spawn(p,true);
-    if (m.type==="toggleImmortal") immortalMode=!immortalMode;
+    if (m.type==="toggleImmortal" && p.isAdmin) {
+      immortalMode=!immortalMode;
+      for (const client of players.values()) send(client.ws,{type:"notice",message:`Ölümsüzlük ${immortalMode?"açıldı":"kapatıldı"}.`});
+    }
   });
   ws.on("close",()=>players.delete(id));
 });
