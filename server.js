@@ -13,7 +13,7 @@ const MAX_PLAYERS = 20;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WORLD = 3000;
 const CORNER_RADIUS = 235;
-const TICK = 40; // 25 Hz authoritative simulation
+const TICK = 1000/30; // 30 Hz authoritative simulation
 const players = new Map();
 const food = [];
 const SKINS = {
@@ -25,11 +25,10 @@ let immortalMode = false;
 const rand = n => Math.random() * n;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const send = (ws,data) => { if(ws.readyState===1) ws.send(JSON.stringify(data)); };
-const FOOD_COLORS = ["#ff5267","#ffb35c","#ffe66d","#65e6a5","#57d8ff","#9b8cff","#f58cff","#f5f7ff"];
-const newFood = (x=rand(WORLD),y=rand(WORLD),r=2.4+rand(3.8),color=null) =>
-  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))]});
+const newFood = (x=rand(WORLD),y=rand(WORLD),r=3+rand(3),color="#ffca60") =>
+  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color});
 
-for(let i=0;i<1650;i++) food.push(newFood());
+for(let i=0;i<950;i++) food.push(newFood());
 
 function insideRoundedArena(x,y,pad=0) {
   const half=WORLD/2, radius=CORNER_RADIUS-pad;
@@ -45,7 +44,7 @@ function spawn(p,keepLength=true) {
   do{x=180+rand(WORLD-360);y=180+rand(WORLD-360);tries++}
   while(!insideRoundedArena(x,y,35)&&tries<100);
   p.x=x;p.y=y;p.angle=rand(Math.PI*2);p.length=old;p.segments=[];
-  const count=Math.max(10,Math.min(220,Math.round(old/3)));
+  const count=Math.max(22,Math.min(400,Math.round(old/2.5)));
   for(let i=0;i<count;i++)p.segments.push({x:p.x-Math.cos(p.angle)*i*3,y:p.y-Math.sin(p.angle)*i*3});
   p.alive=true;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
 }
@@ -93,8 +92,8 @@ setInterval(()=>{
   let d=p.targetAngle-p.angle;
   while(d>Math.PI)d-=Math.PI*2;
   while(d< -Math.PI)d+=Math.PI*2;
-  p.angle+=clamp(d,-0.115,0.115);
-  const speed=p.boost?4.65:2.75;
+  p.angle+=clamp(d,-0.138,0.138);
+  const speed=p.boost?5.58:3.30;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
   if(!insideRoundedArena(nextX,nextY,12)){
    if(!immortalMode&&now>p.invulnerableUntil){p.alive=false;continue;}
@@ -110,10 +109,10 @@ setInterval(()=>{
    }
   } else {p.x=nextX;p.y=nextY;}
   p.segments.unshift({x:p.x,y:p.y});
-  const wanted=Math.max(10,Math.min(220,Math.round(p.length/3)));
+  const wanted=Math.max(22,Math.min(400,Math.round(p.length/2.5)));
   while(p.segments.length>wanted)p.segments.pop();
   // Boost leaves collectible mass behind the tail and consumes length.
-  if(p.boost&&p.length>12&&now-p.lastDrop>115){
+  if(p.boost&&p.length>12&&now-p.lastDrop>95){
    p.lastDrop=now;p.length=Math.max(10,p.length-.42);
    const tail=p.segments[p.segments.length-1]||{x:p.x,y:p.y};
    food.push(newFood(tail.x+(rand(1)-.5)*10,tail.y+(rand(1)-.5)*10,4.2,SKINS[p.skin]));
