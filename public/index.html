@@ -1,181 +1,177 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Slither Arena Online</title><style>
-*{box-sizing:border-box}body{margin:0;background:#101923;color:#eef7ff;font:15px system-ui;overflow:hidden}
-canvas{display:block;width:100vw;height:100vh;cursor:crosshair;background:radial-gradient(ellipse at center,#263442 0%,#17232f 58%,#0c141d 100%)}
-.panel{position:fixed;z-index:2;background:linear-gradient(145deg,#172b3beF,#0b1725f2);border:1px solid #38536a;border-radius:13px;padding:12px;box-shadow:0 8px 30px #0008}
-#join{left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);display:grid;gap:10px}
-input,button,select{padding:11px;border-radius:8px;border:1px solid #456078;background:#091827;color:white;font:inherit}
-select{width:100%}
-button{background:#1677d2;border:0;font-weight:700;cursor:pointer}button.secondary{background:#29445d}
-#hud{top:12px;left:12px;min-width:190px;display:none}#leader{right:12px;top:12px;width:190px;display:none}
-#controls{left:12px;bottom:12px;display:none;font-size:12px}#dead{display:none;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:min(320px,90vw)}
-#radar{position:fixed;right:14px;bottom:14px;width:150px;height:150px;border:1px solid #7893aa;border-radius:50%;background:#07111dcc;display:none}
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Slither Arena Online 3D</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#06101e;color:#f4f8ff;font:15px system-ui,Segoe UI,sans-serif}
+canvas#game{display:block;width:100%;height:100%;outline:0}
+.panel{position:fixed;z-index:5;background:linear-gradient(145deg,#10243adf,#071321ed);border:1px solid #42617d88;border-radius:16px;padding:13px 15px;box-shadow:0 12px 35px #0008;backdrop-filter:blur(12px)}
+#join{left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,92vw);display:grid;gap:11px}
+#join h2{margin:0;font-size:23px}
+input,button,select{width:100%;padding:12px;border-radius:10px;border:1px solid #52708b;background:#0a1929;color:white;font:inherit}
+button{background:linear-gradient(135deg,#13a8a0,#2477ce);border:0;font-weight:800;cursor:pointer}
+button.secondary{background:#29445d}
 small{color:#a9bfd2}
-</style></head><body>
+#hud{top:14px;left:14px;min-width:205px;line-height:1.65;display:none}
+#leader{right:14px;top:14px;width:205px;line-height:1.65;display:none}
+#controls{left:14px;bottom:14px;font-size:12px;display:none}
+#dead{display:none;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:min(340px,90vw)}
+#radar{position:fixed;right:16px;bottom:16px;width:142px;height:142px;border:1px solid #7893aa88;border-radius:50%;background:#07111dcc;z-index:4;display:none}
+#status{min-height:18px}
+#quality{position:fixed;right:16px;bottom:170px;z-index:4;color:#9fb7ca;font-size:11px;text-shadow:0 1px 4px #000}
+@media(max-width:600px){#leader{width:155px;font-size:12px}#hud{min-width:160px;font-size:12px}#radar{width:110px;height:110px}#controls{max-width:65vw}}
+</style>
+</head>
+<body>
 <canvas id="game"></canvas>
-<div id="join" class="panel"><h2 style="margin:0">🐍 Slither Arena Online</h2><small>Herkese açık oda · En fazla 20 gerçek oyuncu</small>
-<input id="name" maxlength="16" placeholder="Oyuncu adın" value="Oyuncu">
-<label for="skin"><small>Yılan skini</small></label>
-<select id="skin">
-<option value="emerald">Zümrüt</option><option value="ruby">Yakut</option><option value="ocean">Okyanus</option>
-<option value="sunset">Gün Batımı</option><option value="violet">Mor</option><option value="gold">Altın</option>
-<option value="ice">Buz</option><option value="neon">Neon</option>
-</select>
-<input id="adminKey" type="password" placeholder="Yönetici anahtarı (sadece Alper)">
-<button id="play">OYUNA KATIL</button><small id="status">Sunucuya bağlanılıyor…</small></div>
+<div id="join" class="panel">
+  <h2>🐍 Slither Arena 3D</h2>
+  <small>Herkese açık oda · En fazla 20 gerçek oyuncu</small>
+  <input id="name" maxlength="16" placeholder="Oyuncu adın" value="Oyuncu">
+  <label for="skin"><small>Yılan skini</small></label>
+  <select id="skin">
+    <option value="emerald">Zümrüt</option><option value="ruby">Yakut</option><option value="ocean">Okyanus</option>
+    <option value="sunset">Gün Batımı</option><option value="violet">Mor</option><option value="gold">Altın</option>
+    <option value="ice">Buz</option><option value="neon">Neon</option>
+  </select>
+  <input id="adminKey" type="password" placeholder="Yönetici anahtarı (yalnızca yönetici)">
+  <button id="play">OYUNA KATIL</button>
+  <small id="status">Sunucuya bağlanılıyor…</small>
+</div>
 <div id="hud" class="panel"></div><div id="leader" class="panel"></div>
 <div id="controls" class="panel">Fare: yön · Sol tık / Boşluk: hızlan · Tekerlek: yakınlaştır</div>
-<div id="dead" class="panel"><h2>Yeniden doğdun!</h2><p>Önceki uzunluğun korunuyor.</p><button id="respawn">AYNI UZUNLUKLA YENİDEN DOĞ</button></div>
-<canvas id="radar" width="150" height="150"></canvas>
+<div id="dead" class="panel"><h2>Yılanın öldü!</h2><p>Önceki uzunluğun korunuyor.</p><button id="respawn">AYNI UZUNLUKLA YENİDEN DOĞ</button></div>
+<canvas id="radar" width="142" height="142"></canvas>
+<div id="quality">3D ARENA · ONLINE</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 <script>
-const canvas=document.getElementById('game'),ctx=canvas.getContext('2d'),radar=document.getElementById('radar'),rctx=radar.getContext('2d');
-let ws,id=null,state=null,me=null,scale=1,mouse={x:innerWidth/2,y:innerHeight/2},boost=false,joined=false,isAdmin=false;
-function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHeight*devicePixelRatio;ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0)}addEventListener('resize',resize);resize();
-function connect(){
- const proto=location.protocol==='https:'?'wss':'ws';
- ws=new WebSocket(`${proto}://${location.host}`);
- ws.onopen=()=>{document.getElementById('status').textContent='Bağlandı. Oyuna katılınıyor…';ws.send(JSON.stringify({type:'join',name:document.getElementById('name').value,skin:document.getElementById('skin').value,adminKey:document.getElementById('adminKey').value}));};
- ws.onmessage=e=>{const m=JSON.parse(e.data);
-  if(m.type==='welcome'){id=m.id;joined=true;document.getElementById('join').style.display='none';['hud','leader','controls'].forEach(x=>document.getElementById(x).style.display='block');radar.style.display='block'}
-  else if(m.type==='role'){isAdmin=!!m.isAdmin;updateHud()}
-  else if(m.type==='state'){state=m;me=m.players.find(p=>p.id===id)||null;document.getElementById('dead').style.display=me&&!me.alive?'block':'none';updateHud()}
-  else if(m.type==='notice'){document.getElementById('status').textContent=m.message}
-  else if(m.type==='error')document.getElementById('status').textContent=m.message;
- };
- ws.onclose=()=>{document.getElementById('status').textContent='Bağlantı kesildi. Sayfayı yenile.'};
-}
-document.getElementById('play').onclick=()=>{if(!ws||ws.readyState===3)connect();else document.getElementById('status').textContent='Bağlanılıyor…';};
-document.getElementById('respawn').onclick=()=>ws.send(JSON.stringify({type:'respawn'}));
-addEventListener('mousemove',e=>mouse={x:e.clientX,y:e.clientY});addEventListener('mousedown',()=>boost=true);addEventListener('mouseup',()=>boost=false);addEventListener('keydown',e=>{if(e.code==='Space')boost=true;});addEventListener('keyup',e=>{if(e.code==='Space')boost=false});
-canvas.addEventListener('wheel',e=>{scale=Math.max(.45,Math.min(1.8,scale+(e.deltaY<0?.08:-.08)))},{passive:true});
-setInterval(()=>{if(ws?.readyState===1&&me){const a=Math.atan2(mouse.y-innerHeight/2,mouse.x-innerWidth/2);ws.send(JSON.stringify({type:'input',angle:a,boost}))}},50);
-function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${me.name}</b>${isAdmin?' · YÖNETİCİ':''}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle" class="secondary" style="margin-top:8px">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;// Use pointerdown delegation: the HUD is redrawn every server tick,
- // so the button element itself is replaced frequently.
-const top=[...state.players].sort((a,b)=>b.length-a.length).slice(0,8);document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${p.name} — ${Math.floor(p.length)}`).join('<br>')}
-document.getElementById('hud').addEventListener('pointerdown',e=>{
- const button=e.target.closest('#immortalToggle');
- if(!button || !isAdmin || ws?.readyState!==1) return;
- e.preventDefault();
- ws.send(JSON.stringify({type:'toggleImmortal'}));
-});
-
-const skinColors={
- emerald:["#24c78b","#75ffd0"], ruby:["#ed426f","#ffb0c4"],
- ocean:["#167ee8","#8be2ff"], sunset:["#f05a28","#ffd166"],
- violet:["#7139d8","#d9a7ff"], gold:["#d99b16","#fff0a0"],
- ice:["#49c6df","#e0ffff"], neon:["#85c91c","#e7ff85"]
+'use strict';
+const canvas=document.getElementById('game'), radar=document.getElementById('radar'), rctx=radar.getContext('2d');
+const statusEl=document.getElementById('status');
+let ws=null,id=null,state=null,me=null,isAdmin=false,joined=false,boost=false,scale=1;
+let mouse={x:innerWidth/2,y:innerHeight/2},lastInput=0,lastHud=0;
+const TAU=Math.PI*2, WORLD=3000;
+const palettes={
+ emerald:[0x17c995,0x8dffe0],ruby:[0xe83d70,0xffb2c8],ocean:[0x167ee8,0x9cecff],
+ sunset:[0xf05a28,0xffd18b],violet:[0x783de0,0xe2b5ff],gold:[0xd99b16,0xfff0a0],
+ ice:[0x49c6df,0xe0ffff],neon:[0x85c91c,0xe7ff85]
 };
-const smooth=new Map();
-let lastFrame=performance.now(), camera={x:1500,y:1500};
-const TAU=Math.PI*2;
-function hexToRgb(hex){const n=parseInt(hex.slice(1),16);return {r:(n>>16)&255,g:(n>>8)&255,b:n&255};}
-function glow(x,y,r,color,alpha=1){
- const g=ctx.createRadialGradient(x,y,0,x,y,r);
- g.addColorStop(0,`rgba(${color.r},${color.g},${color.b},${.42*alpha})`);
- g.addColorStop(.35,`rgba(${color.r},${color.g},${color.b},${.16*alpha})`);
- g.addColorStop(1,`rgba(${color.r},${color.g},${color.b},0)`);
- ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,TAU);ctx.fill();
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight,false);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.18;
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x06101d);scene.fog=new THREE.FogExp2(0x071321,0.00036);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,9000);
+camera.position.set(0,390,540);
+const hemi=new THREE.HemisphereLight(0x9dcfff,0x101a2a,2.0);scene.add(hemi);
+const keyLight=new THREE.DirectionalLight(0xffffff,2.2);keyLight.position.set(-500,850,350);keyLight.castShadow=true;keyLight.shadow.mapSize.set(2048,2048);scene.add(keyLight);
+const rimLight=new THREE.PointLight(0x268dff,1000,2400);rimLight.position.set(900,250,-700);scene.add(rimLight);
+const floorMat=new THREE.MeshStandardMaterial({color:0x101f31,metalness:.35,roughness:.78});
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(WORLD,WORLD),floorMat);floor.rotation.x=-Math.PI/2;floor.position.y=-3;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(WORLD,60,0x284766,0x172d45);grid.position.y=-1.8;grid.material.transparent=true;grid.material.opacity=.34;scene.add(grid);
+function roundedRectPoints(size,r,steps=16){
+ const pts=[],half=size/2,corners=[[half-r,half-r,0],[ -half+r,half-r,90],[-half+r,-half+r,180],[half-r,-half+r,270]];
+ for(const [cx,cz,start] of corners)for(let i=0;i<=steps;i++){const a=(start+i*90/steps)*Math.PI/180;pts.push(new THREE.Vector3(cx+Math.cos(a)*r,1.5,cz+Math.sin(a)*r));}
+ return pts;
 }
-function drawBackground(cx,cy,w,h){
- ctx.fillStyle="#17232e";ctx.fillRect(0,0,w,h);
- // Soft atmospheric shading and subtle, irregular floor texture.
- const g=ctx.createRadialGradient(w*.5,h*.46,Math.min(w,h)*.08,w*.5,h*.46,Math.max(w,h)*.78);
- g.addColorStop(0,"#293947");g.addColorStop(.55,"#1b2935");g.addColorStop(1,"#0b141d");
- ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
- const step=78;
- const x0=Math.floor(cx/step)*step-step*2, y0=Math.floor(cy/step)*step-step*2;
- ctx.save();ctx.globalAlpha=.13;ctx.strokeStyle="#526574";ctx.lineWidth=1;
- for(let x=x0;x<cx+w/2+step*2;x+=step){
-   for(let y=y0;y<cy+h/2+step*2;y+=step){
-     const px=x-cx+w/2,py=y-cy+h/2;
-     if(px< -step||py< -step||px>w+step||py>h+step)continue;
-     ctx.beginPath();ctx.arc(px,py,1.1,0,TAU);ctx.stroke();
-   }
- }
- ctx.restore();
-}
-function drawFood(f){
- const c=hexToRgb(f.color||"#ffcf55");
- glow(f.x,f.y,Math.max(16,f.r*4),c,.9);
- ctx.save();ctx.shadowColor=f.color||"#ffcf55";ctx.shadowBlur=12;
- const g=ctx.createRadialGradient(f.x-f.r*.35,f.y-f.r*.4,1,f.x,f.y,f.r*1.4);
- g.addColorStop(0,"#ffffff");g.addColorStop(.28,f.color||"#ffcf55");g.addColorStop(1,"#b66b27");
- ctx.fillStyle=g;ctx.beginPath();ctx.arc(f.x,f.y,f.r*1.25,0,TAU);ctx.fill();ctx.restore();
-}
-function drawSnake(p,r){
- const palette=skinColors[p.skin]||skinColors.emerald;
- const body=palette[0],highlight=palette[1],segs=r.segments;
- if(!segs.length)return;
- const head=r;
- const radius=8.8;
- // Coloured aura under the body.
- const c=hexToRgb(body);
- for(let i=0;i<segs.length;i+=4){const q=segs[i];glow(q.x,q.y,17,c,.34);}
- // Continuous, rounded body stroke avoids the "beads on a string" look.
- ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
- ctx.beginPath();for(let i=segs.length-1;i>=0;i--){const q=segs[i];if(i===segs.length-1)ctx.moveTo(q.x,q.y);else ctx.lineTo(q.x,q.y);}
- ctx.strokeStyle="#080d14";ctx.lineWidth=radius*2.35;ctx.stroke();
- const grad=ctx.createLinearGradient(head.x-10,head.y-12,head.x+10,head.y+12);
- grad.addColorStop(0,highlight);grad.addColorStop(.38,body);grad.addColorStop(1,body);
- ctx.strokeStyle=grad;ctx.lineWidth=radius*2;ctx.stroke();
- // Subtle repeated highlights along the body.
- for(let i=5;i<segs.length;i+=5){
-   const q=segs[i];ctx.globalAlpha=.25;ctx.fillStyle=highlight;
-   ctx.beginPath();ctx.arc(q.x-radius*.25,q.y-radius*.32,radius*.36,0,TAU);ctx.fill();
- }
- ctx.globalAlpha=1;
- // Head, with direction-based eyes.
- const a=p.angle||0, fx=Math.cos(a),fy=Math.sin(a),px=-fy,py=fx;
- ctx.shadowColor=body;ctx.shadowBlur=14;ctx.fillStyle=body;
- ctx.beginPath();ctx.arc(head.x,head.y,radius*1.13,0,TAU);ctx.fill();ctx.shadowBlur=0;
+const borderPts=roundedRectPoints(WORLD,235,20),borderGeo=new THREE.BufferGeometry().setFromPoints(borderPts);
+const border=new THREE.LineLoop(borderGeo,new THREE.LineBasicMaterial({color:0x31c9e9,transparent:true,opacity:.9}));scene.add(border);
+const borderGlow=new THREE.LineLoop(borderGeo,new THREE.LineBasicMaterial({color:0x167bff,transparent:true,opacity:.22}));borderGlow.scale.set(1.004,1,1.004);borderGlow.position.y=-.3;scene.add(borderGlow);
+// Atmospheric starfield
+const starCount=1500,starPos=new Float32Array(starCount*3);
+for(let i=0;i<starCount;i++){starPos[i*3]=(Math.random()-.5)*6500;starPos[i*3+1]=150+Math.random()*1000;starPos[i*3+2]=(Math.random()-.5)*6500;}
+const starGeo=new THREE.BufferGeometry();starGeo.setAttribute('position',new THREE.BufferAttribute(starPos,3));
+const stars=new THREE.Points(starGeo,new THREE.PointsMaterial({color:0x91cfff,size:4,sizeAttenuation:true,transparent:true,opacity:.7}));scene.add(stars);
+const foodMeshes=new Map(),snakeMeshes=new Map(),smooth=new Map();
+const sphereGeo=new THREE.SphereGeometry(1,14,10),headGeo=new THREE.SphereGeometry(1,24,18);
+const foodMat=new THREE.MeshStandardMaterial({color:0xffc85c,emissive:0x9a4b08,emissiveIntensity:1.7,roughness:.28,metalness:.15});
+const clock=new THREE.Clock();
+function makeFood(f){const mat=foodMat.clone();mat.color.set(f.color||'#ffca60');mat.emissive.copy(mat.color).multiplyScalar(.45);const m=new THREE.Mesh(sphereGeo,mat);m.scale.setScalar(Math.max(2.5,(f.r||4)*1.15));m.position.set(f.x,5,f.y);m.castShadow=false;scene.add(m);foodMeshes.set(f.id,m);return m;}
+function removeMissing(map,ids){for(const [k,v] of map)if(!ids.has(k)){scene.remove(v.group||v);if(v.group){v.group.traverse(o=>{if(o.material)o.material.dispose()})}map.delete(k)}}
+function makeSnake(p){
+ const group=new THREE.Group(),bodyMat=new THREE.MeshStandardMaterial({color:(palettes[p.skin]||palettes.emerald)[0],roughness:.27,metalness:.28});
+ const glowMat=new THREE.MeshBasicMaterial({color:(palettes[p.skin]||palettes.emerald)[1],transparent:true,opacity:.25});
+ const head=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),bodyMat);head.scale.set(12,9,14);head.castShadow=true;group.add(head);
+ const eyes=[];
  for(const side of [-1,1]){
-   const ex=head.x+fx*4+px*side*5.2,ey=head.y+fy*4+py*side*5.2;
-   ctx.fillStyle="#fff";ctx.beginPath();ctx.arc(ex,ey,3.6,0,TAU);ctx.fill();
-   ctx.fillStyle="#10131b";ctx.beginPath();ctx.arc(ex+fx*1.1,ey+fy*1.1,1.85,0,TAU);ctx.fill();
+  const eye=new THREE.Mesh(new THREE.SphereGeometry(2.6,14,12),new THREE.MeshStandardMaterial({color:0xffffff,roughness:.18}));
+  eye.position.set(side*5,5,8);group.add(eye);eyes.push(eye);
+  const pupil=new THREE.Mesh(new THREE.SphereGeometry(1.25,12,10),new THREE.MeshBasicMaterial({color:0x07101b}));
+  pupil.position.set(side*5.4,5.4,10.1);group.add(pupil);
  }
- ctx.restore();
- // Player name with a soft dark outline.
- ctx.save();ctx.font="bold 13px system-ui";ctx.textAlign="center";
- ctx.lineWidth=3;ctx.strokeStyle="#101820";ctx.strokeText(p.name,head.x,head.y-18);
- ctx.fillStyle="#f7fbff";ctx.fillText(p.name,head.x,head.y-18);ctx.restore();
+ const segments=[];
+ for(let i=0;i<220;i++){const mesh=new THREE.Mesh(sphereGeo,bodyMat);mesh.castShadow=true;mesh.receiveShadow=true;group.add(mesh);segments.push(mesh)}
+ scene.add(group);return {group,head,segments,bodyMat,glowMat};
 }
-function draw(now=performance.now()){
- requestAnimationFrame(draw);
- const dt=Math.min(50,now-lastFrame);lastFrame=now;
- const blend=1-Math.pow(.0008,dt/16.67);
- const w=innerWidth,h=innerHeight;
- ctx.clearRect(0,0,w,h);
- if(!state){drawBackground(0,0,w,h);return;}
+function updateHud(){
+ if(!me||!state)return;
+ const hud=document.getElementById('hud');
+ hud.innerHTML=`<b>${escapeHtml(me.name)}</b>${isAdmin?' · YÖNETİCİ':''}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle" class="secondary" style="margin-top:8px">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;
+ const top=[...state.players].sort((a,b)=>b.length-a.length).slice(0,8);
+ document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${escapeHtml(p.name)} — ${Math.floor(p.length)}`).join('<br>');
+}
+function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+document.getElementById('hud').addEventListener('pointerdown',e=>{if(e.target.closest('#immortalToggle')&&isAdmin&&ws?.readyState===1){e.preventDefault();ws.send(JSON.stringify({type:'toggleImmortal'}));}});
+function connect(){
+ const proto=location.protocol==='https:'?'wss':'ws';ws=new WebSocket(`${proto}://${location.host}`);
+ ws.onopen=()=>{statusEl.textContent='Bağlandı. Oyuna katılınıyor…';ws.send(JSON.stringify({type:'join',name:document.getElementById('name').value,skin:document.getElementById('skin').value,adminKey:document.getElementById('adminKey').value}));};
+ ws.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch{return}
+  if(m.type==='welcome'){id=m.id;joined=true;document.getElementById('join').style.display='none';['hud','leader','controls'].forEach(x=>document.getElementById(x).style.display='block');radar.style.display='block';}
+  else if(m.type==='role'){isAdmin=!!m.isAdmin;updateHud()}
+  else if(m.type==='state'){state=m;me=m.players.find(p=>p.id===id)||null;document.getElementById('dead').style.display=me&&!me.alive?'block':'none';updateHud();}
+  else if(m.type==='notice')statusEl.textContent=m.message;
+  else if(m.type==='error')statusEl.textContent=m.message;
+ };
+ ws.onclose=()=>{statusEl.textContent='Bağlantı kesildi. Sayfayı yenile.';};
+ ws.onerror=()=>{statusEl.textContent='Sunucu bağlantı hatası.';};
+}
+document.getElementById('play').onclick=()=>{if(!ws||ws.readyState===3||ws.readyState===2)connect();else if(ws.readyState===0)statusEl.textContent='Bağlanılıyor…';else statusEl.textContent='Zaten bağlanıldı.'};
+document.getElementById('respawn').onclick=()=>{if(ws?.readyState===1)ws.send(JSON.stringify({type:'respawn'}));};
+addEventListener('mousemove',e=>mouse={x:e.clientX,y:e.clientY});
+addEventListener('mousedown',e=>{if(e.button===0)boost=true});addEventListener('mouseup',()=>boost=false);
+addEventListener('keydown',e=>{if(e.code==='Space'){boost=true;e.preventDefault()}});addEventListener('keyup',e=>{if(e.code==='Space')boost=false});
+canvas.addEventListener('wheel',e=>{scale=Math.max(.58,Math.min(1.55,scale+(e.deltaY<0?.06:-.06)))},{passive:true});
+function sendInput(){if(ws?.readyState!==1||!me||!me.alive)return;const dx=mouse.x-innerWidth/2,dy=mouse.y-innerHeight/2;const angle=Math.atan2(dx,dy);ws.send(JSON.stringify({type:'input',angle,boost}));}
+function renderRadar(){
+ if(!state||!me)return;rctx.clearRect(0,0,142,142);rctx.fillStyle='#071321';rctx.beginPath();rctx.arc(71,71,69,0,TAU);rctx.fill();
+ rctx.strokeStyle='#56738c';rctx.beginPath();rctx.arc(71,71,68,0,TAU);rctx.stroke();
+ for(const p of state.players){if(!p.alive)continue;rctx.fillStyle='#'+((palettes[p.skin]||palettes.emerald)[0]).toString(16).padStart(6,'0');rctx.beginPath();rctx.arc(71+(p.x/WORLD-.5)*128,71+(p.y/WORLD-.5)*128,2.8,0,TAU);rctx.fill();}
+}
+function frame(){
+ requestAnimationFrame(frame);const dt=Math.min(clock.getDelta(),.05),now=performance.now();
+ if(now-lastInput>45){sendInput();lastInput=now}
+ if(!state){renderer.render(scene,camera);return}
+ const playerIds=new Set(state.players.map(p=>p.id));
  for(const p of state.players){
-   let r=smooth.get(p.id);
-   if(!r){r={x:p.x,y:p.y,angle:p.angle||0,segments:p.segments.map(q=>({x:q.x,y:q.y}))};smooth.set(p.id,r);}
-   r.x+=(p.x-r.x)*blend;r.y+=(p.y-r.y)*blend;
-   let da=(p.angle||0)-r.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;r.angle+=da*blend;
-   r.segments=p.segments.slice(0,260).map((q,i)=>{const old=r.segments[i]||q;return {x:old.x+(q.x-old.x)*blend,y:old.y+(q.y-old.y)*blend};});
+  let sm=smooth.get(p.id);if(!sm){sm={x:p.x,z:p.y,angle:p.angle,segments:p.segments.map(s=>({x:s.x,z:s.y}))};smooth.set(p.id,sm)}
+  const blend=1-Math.pow(.0008,dt*60);sm.x+=(p.x-sm.x)*blend;sm.z+=(p.y-sm.z)*blend;
+  let da=p.angle-sm.angle;while(da>Math.PI)da-=TAU;while(da< -Math.PI)da+=TAU;sm.angle+=da*blend;
+  sm.segments=p.segments.slice(0,220).map((s,i)=>{const old=sm.segments[i]||{x:s.x,z:s.y};return{x:old.x+(s.x-old.x)*blend,z:old.z+(s.y-old.z)*blend}});
+  let obj=snakeMeshes.get(p.id);if(!obj){obj=makeSnake(p);snakeMeshes.set(p.id,obj)}
+  const color=(palettes[p.skin]||palettes.emerald)[0];obj.bodyMat.color.setHex(color);
+  obj.group.visible=!!p.alive;obj.group.position.set(sm.x,0,sm.z);obj.group.rotation.y=0;
+  obj.head.position.set(0,7,0);obj.head.rotation.y=Math.PI/2-sm.angle;
+  const n=Math.min(sm.segments.length,obj.segments.length);
+  for(let i=0;i<n;i++){const s=sm.segments[i],mesh=obj.segments[i],fade=1-i/Math.max(1,n);mesh.visible=i>2;mesh.position.set(s.x-sm.x,5,s.z-sm.z);const radius=10*(.72+.28*fade);mesh.scale.set(radius,radius*.76,radius);}
+  for(let i=n;i<obj.segments.length;i++)obj.segments[i].visible=false;
  }
- for(const key of [...smooth.keys()])if(!state.players.some(p=>p.id===key))smooth.delete(key);
- const meRender=me?smooth.get(me.id):null;
- const targetX=meRender?.x??state.world/2,targetY=meRender?.y??state.world/2;
- camera.x+=(targetX-camera.x)*Math.min(1,dt/95);camera.y+=(targetY-camera.y)*Math.min(1,dt/95);
- const zoom=scale;
- drawBackground(camera.x,camera.y,w,h);
- ctx.save();ctx.translate(w/2-camera.x*zoom,h/2-camera.y*zoom);ctx.scale(zoom,zoom);
- // World floor and clear arena boundary.
- ctx.fillStyle="#17232e";ctx.fillRect(0,0,state.world,state.world);
- ctx.strokeStyle="#f04f69";ctx.lineWidth=10;ctx.shadowColor="#ff315b";ctx.shadowBlur=15;
- ctx.strokeRect(0,0,state.world,state.world);ctx.shadowBlur=0;
- for(const f of state.food){
-   if(Math.abs(f.x-camera.x)>w/(2*zoom)+50||Math.abs(f.y-camera.y)>h/(2*zoom)+50)continue;
-   drawFood(f);
+ for(const [k,v] of snakeMeshes)if(!playerIds.has(k)){scene.remove(v.group);v.bodyMat.dispose();snakeMeshes.delete(k);smooth.delete(k)}
+ const foodIds=new Set(state.food.map(f=>f.id));removeMissing(foodMeshes,foodIds);
+ for(const f of state.food){let m=foodMeshes.get(f.id)||makeFood(f);m.position.set(f.x,4+Math.sin(now*.003+f.x)*1.4,f.y);const pulse=1+Math.sin(now*.004+f.y)*.12;m.scale.setScalar(Math.max(2.5,(f.r||4)*1.15)*pulse)}
+ const target=me&&smooth.get(me.id);if(target){
+  const follow=new THREE.Vector3(target.x,0,target.z),distance=700/scale;
+  const desired=new THREE.Vector3(target.x, distance*.66, target.z+distance*.82);
+  camera.position.lerp(desired,1-Math.pow(.0008,dt*60));camera.lookAt(follow);
  }
- for(const p of state.players){if(!p.alive)continue;const r=smooth.get(p.id);if(r)drawSnake({...p,angle:r.angle},r);}
- ctx.restore();
- // Radar: clean and unobtrusive.
- rctx.clearRect(0,0,150,150);rctx.fillStyle="#07121dcc";rctx.beginPath();rctx.arc(75,75,73,0,TAU);rctx.fill();
- rctx.strokeStyle="#8ba3b7";rctx.lineWidth=1;rctx.beginPath();rctx.arc(75,75,72,0,TAU);rctx.stroke();
- for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=(skinColors[p.skin]||skinColors.emerald)[0];rctx.beginPath();rctx.arc(p.x/state.world*140+5,p.y/state.world*140+5,3,0,TAU);rctx.fill();}
+ stars.rotation.y+=dt*.002;
+ renderRadar();renderer.render(scene,camera);
 }
-requestAnimationFrame(draw);
-
-</script></body></html>
+addEventListener('resize',()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight,false);camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()});
+frame();
+</script>
+</body></html>
