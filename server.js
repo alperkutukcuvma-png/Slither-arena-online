@@ -12,7 +12,7 @@ const PORT = process.env.PORT || 3000;
 const MAX_PLAYERS = 20;
 const ADMIN_KEY = process.env.ADMIN_KEY || "";
 const WORLD = 3000;
-const CORNER_RADIUS = 235;
+const ARENA_RADIUS = WORLD/2 - 35;
 const TICK = 10; // 100 Hz authoritative simulation (10 ms fixed step)
 const STATE_SEND_EVERY = 2; // send snapshots at 50 Hz to limit network traffic
 const players = new Map();
@@ -27,40 +27,47 @@ const rand = n => Math.random() * n;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const send = (ws,data) => { if(ws.readyState===1) ws.send(JSON.stringify(data)); };
 const FOOD_COLORS = ["#ff5267","#ffb35c","#ffe66d","#65e6a5","#57d8ff","#9b8cff","#f58cff","#f5f7ff"];
-const newFood = (x=rand(WORLD),y=rand(WORLD),r=2.4+rand(3.8),color=null) =>
-  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))]});
+function randomArenaPoint(){
+ const a=rand(Math.PI*2),rad=Math.sqrt(rand(1))*ARENA_RADIUS;
+ return {x:WORLD/2+Math.cos(a)*rad,y:WORLD/2+Math.sin(a)*rad};
+}
+const newFood = (x=null,y=null,r=2.4+rand(3.8),color=null) => {
+ if(x===null||y===null){const q=randomArenaPoint();x=q.x;y=q.y}
+ const value=Math.max(1,Math.round(r*r/5));
+ return {id:crypto.randomUUID(),x,y,r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))],value};
+};
+for(let i=0;i<1150;i++)food.push(newFood());
+let star=null,nextStarAt=Date.now()+18000+rand(17000);
+function spawnStar(now){
+ const q=randomArenaPoint();
+ star={id:crypto.randomUUID(),x:q.x,y:q.y,value:100,spawnedAt:now,expiresAt:now+18000};
+}
 
-for(let i=0;i<950;i++) food.push(newFood());
-
-function insideRoundedArena(x,y,pad=0) {
-  const half=WORLD/2, radius=CORNER_RADIUS-pad;
-  if(radius<=0) return false;
-  const ax=Math.abs(x-half), ay=Math.abs(y-half), straight=half-radius;
-  if(ax>half-pad || ay>half-pad) return false;
-  const dx=Math.max(0,ax-straight), dy=Math.max(0,ay-straight);
-  return dx*dx+dy*dy<=radius*radius;
+function insideArena(x,y,pad=0){
+ const r=ARENA_RADIUS-pad,dx=x-WORLD/2,dy=y-WORLD/2;
+ return dx*dx+dy*dy<=r*r;
 }
 function spawn(p,keepLength=true) {
   const old=keepLength?Math.max(10,p.length||10):10;
   let x,y,tries=0;
   do{x=180+rand(WORLD-360);y=180+rand(WORLD-360);tries++}
-  while(!insideRoundedArena(x,y,35)&&tries<100);
+  while(!insideArena(x,y,35)&&tries<100);
   p.x=x;p.y=y;p.angle=rand(Math.PI*2);p.length=old;p.segments=[];
   const count=Math.max(22,Math.min(400,Math.round(old/2.5)));
   for(let i=0;i<count;i++)p.segments.push({x:p.x-Math.cos(p.angle)*i*3,y:p.y-Math.sin(p.angle)*i*3});
   p.alive=true;p.boost=false;p.lastDrop=0;p.invulnerableUntil=Date.now()+1600;
 }
 function snapshot(){
- return {type:"state",world:WORLD,immortalMode,
+ return {type:"state",world:WORLD,arenaRadius:ARENA_RADIUS,star,immortalMode,
   players:[...players.values()].map(p=>({
-   id:p.id,name:p.name,x:p.x,y:p.y,angle:p.angle,length:p.length,skin:p.skin,
+   id:p.id,name:p.name,x:p.x,y:p.y,angle:p.angle,length:p.length,score:p.score||0,skin:p.skin,
    alive:p.alive,segments:p.segments,invulnerable:p.invulnerableUntil>Date.now(),isAdmin:!!p.isAdmin
   })),food};
 }
 wss.on("connection",ws=>{
  if(players.size>=MAX_PLAYERS){send(ws,{type:"error",message:"Oda dolu (20/20)."});ws.close();return;}
  const id=crypto.randomUUID();
- const p={id,ws,name:"Oyuncu",x:0,y:0,angle:0,length:10,segments:[],alive:true,
+ const p={id,ws,name:"Oyuncu",x:0,y:0,angle:0,length:10,segments:[],alive:true,score:0,
   lastInput:Date.now(),targetAngle:0,boost:false,invulnerableUntil:0,skin:"emerald",isAdmin:false,lastDrop:0};
  spawn(p,false);players.set(id,p);send(ws,{type:"welcome",id,maxPlayers:MAX_PLAYERS});
  ws.on("message",raw=>{
@@ -99,18 +106,11 @@ setInterval(()=>{
   p.angle+=clamp(d,-0.0414,0.0414);
   const speed=p.boost?1.674:0.99;
   const nextX=p.x+Math.cos(p.angle)*speed,nextY=p.y+Math.sin(p.angle)*speed;
-  if(!insideRoundedArena(nextX,nextY,12)){
+  if(!insideArena(nextX,nextY,12)){
    if(!immortalMode&&now>p.invulnerableUntil){p.alive=false;continue;}
    // Admin immortality (and brief spawn protection) keeps the player just inside the curved boundary.
-   const cx=WORLD/2,cy=WORLD/2,half=WORLD/2-14,r=CORNER_RADIUS-14;
-   p.x=clamp(nextX,14,WORLD-14);p.y=clamp(nextY,14,WORLD-14);
-   if(!insideRoundedArena(p.x,p.y,12)){
-    const dx=p.x-cx,dy=p.y-cy,dist=Math.hypot(dx,dy)||1;
-    const cornerX=Math.sign(dx)*(half-r),cornerY=Math.sign(dy)*(half-r);
-    const vx=p.x-(cx+cornerX),vy=p.y-(cy+cornerY),len=Math.hypot(vx,vy)||1;
-    p.x=clamp(cx+cornerX+vx/len*r,14,WORLD-14);
-    p.y=clamp(cy+cornerY+vy/len*r,14,WORLD-14);
-   }
+   const dx=nextX-WORLD/2,dy=nextY-WORLD/2,dist=Math.hypot(dx,dy)||1,limit=ARENA_RADIUS-12;
+   p.x=WORLD/2+dx/dist*limit;p.y=WORLD/2+dy/dist*limit;
   } else {p.x=nextX;p.y=nextY;}
   p.segments.unshift({x:p.x,y:p.y});
   const wanted=Math.max(88,Math.min(1600,Math.round(p.length/0.625)));
@@ -123,7 +123,7 @@ setInterval(()=>{
   }
   for(let i=food.length-1;i>=0;i--){
    const f=food[i],dx=p.x-f.x,dy=p.y-f.y;
-   if(dx*dx+dy*dy<145){p.length+=1;food.splice(i,1);food.push(newFood());}
+   if(dx*dx+dy*dy<(f.r+10)*(f.r+10)){p.length+=f.value*.55;p.score=(p.score||0)+f.value;food.splice(i,1);food.push(newFood());}
   }
   if(!immortalMode&&now>p.invulnerableUntil){
    for(let i=14;i<p.segments.length;i+=3){
@@ -141,6 +141,14 @@ setInterval(()=>{
    }
   }
  }
+ if(star&&now>star.expiresAt)star=null;
+ if(star){
+  for(const p of players.values()){
+   if(!p.alive)continue;const dx=p.x-star.x,dy=p.y-star.y;
+   if(dx*dx+dy*dy<24*24){p.score=(p.score||0)+100;p.length+=35;star=null;nextStarAt=now+22000+rand(22000);break;}
+  }
+ }
+ if(!star&&now>=nextStarAt){spawnStar(now);nextStarAt=now+30000+rand(30000);}
  // Keep the room's food count bounded while retaining boost drops.
  while(food.length>1500)food.shift();
  if(simulationTick%STATE_SEND_EVERY===0){
