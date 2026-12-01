@@ -25,10 +25,11 @@ let immortalMode = false;
 const rand = n => Math.random() * n;
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
 const send = (ws,data) => { if(ws.readyState===1) ws.send(JSON.stringify(data)); };
-const newFood = (x=rand(WORLD),y=rand(WORLD),r=3+rand(3),color="#ffca60") =>
-  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color});
+const FOOD_COLORS = ["#ff5267","#ffb35c","#ffe66d","#65e6a5","#57d8ff","#9b8cff","#f58cff","#f5f7ff"];
+const newFood = (x=rand(WORLD),y=rand(WORLD),r=2.4+rand(3.8),color=null) =>
+  ({id:crypto.randomUUID(),x:clamp(x,5,WORLD-5),y:clamp(y,5,WORLD-5),r,color:color||FOOD_COLORS[Math.floor(rand(FOOD_COLORS.length))]});
 
-for(let i=0;i<950;i++) food.push(newFood());
+for(let i=0;i<1650;i++) food.push(newFood());
 
 function insideRoundedArena(x,y,pad=0) {
   const half=WORLD/2, radius=CORNER_RADIUS-pad;
