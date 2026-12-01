@@ -5,7 +5,8 @@
 canvas{display:block;width:100vw;height:100vh;cursor:crosshair}
 .panel{position:fixed;z-index:2;background:#102235eF;border:1px solid #29445d;border-radius:12px;padding:12px;box-shadow:0 8px 30px #0006}
 #join{left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,90vw);display:grid;gap:10px}
-input,button{padding:11px;border-radius:8px;border:1px solid #456078;background:#091827;color:white;font:inherit}
+input,button,select{padding:11px;border-radius:8px;border:1px solid #456078;background:#091827;color:white;font:inherit}
+select{width:100%}
 button{background:#1677d2;border:0;font-weight:700;cursor:pointer}button.secondary{background:#29445d}
 #hud{top:12px;left:12px;min-width:190px;display:none}#leader{right:12px;top:12px;width:190px;display:none}
 #controls{left:12px;bottom:12px;display:none;font-size:12px}#dead{display:none;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;width:min(320px,90vw)}
@@ -14,7 +15,14 @@ small{color:#a9bfd2}
 </style></head><body>
 <canvas id="game"></canvas>
 <div id="join" class="panel"><h2 style="margin:0">🐍 Slither Arena Online</h2><small>Herkese açık oda · En fazla 20 gerçek oyuncu</small>
-<input id="name" maxlength="16" placeholder="Oyuncu adın" value="Oyuncu">\n<input id="adminKey" type="password" placeholder="Yönetici anahtarı (sadece Alper)">
+<input id="name" maxlength="16" placeholder="Oyuncu adın" value="Oyuncu">
+<label for="skin"><small>Yılan skini</small></label>
+<select id="skin">
+<option value="emerald">Zümrüt</option><option value="ruby">Yakut</option><option value="ocean">Okyanus</option>
+<option value="sunset">Gün Batımı</option><option value="violet">Mor</option><option value="gold">Altın</option>
+<option value="ice">Buz</option><option value="neon">Neon</option>
+</select>
+<input id="adminKey" type="password" placeholder="Yönetici anahtarı (sadece Alper)">
 <button id="play">OYUNA KATIL</button><small id="status">Sunucuya bağlanılıyor…</small></div>
 <div id="hud" class="panel"></div><div id="leader" class="panel"></div>
 <div id="controls" class="panel">Fare: yön · Sol tık / Boşluk: hızlan · Tekerlek: yakınlaştır</div>
@@ -27,7 +35,7 @@ function resize(){canvas.width=innerWidth*devicePixelRatio;canvas.height=innerHe
 function connect(){
  const proto=location.protocol==='https:'?'wss':'ws';
  ws=new WebSocket(`${proto}://${location.host}`);
- ws.onopen=()=>{document.getElementById('status').textContent='Bağlandı. Oyuna katılınıyor…';ws.send(JSON.stringify({type:'join',name:document.getElementById('name').value,adminKey:document.getElementById('adminKey').value}));};
+ ws.onopen=()=>{document.getElementById('status').textContent='Bağlandı. Oyuna katılınıyor…';ws.send(JSON.stringify({type:'join',name:document.getElementById('name').value,skin:document.getElementById('skin').value,adminKey:document.getElementById('adminKey').value}));};
  ws.onmessage=e=>{const m=JSON.parse(e.data);
   if(m.type==='welcome'){id=m.id;joined=true;document.getElementById('join').style.display='none';['hud','leader','controls'].forEach(x=>document.getElementById(x).style.display='block');radar.style.display='block'}
   else if(m.type==='role'){isAdmin=!!m.isAdmin;updateHud()}
@@ -42,13 +50,72 @@ document.getElementById('respawn').onclick=()=>ws.send(JSON.stringify({type:'res
 addEventListener('mousemove',e=>mouse={x:e.clientX,y:e.clientY});addEventListener('mousedown',()=>boost=true);addEventListener('mouseup',()=>boost=false);addEventListener('keydown',e=>{if(e.code==='Space')boost=true;});addEventListener('keyup',e=>{if(e.code==='Space')boost=false});
 canvas.addEventListener('wheel',e=>{scale=Math.max(.45,Math.min(1.8,scale+(e.deltaY<0?.08:-.08)))},{passive:true});
 setInterval(()=>{if(ws?.readyState===1&&me){const a=Math.atan2(mouse.y-innerHeight/2,mouse.x-innerWidth/2);ws.send(JSON.stringify({type:'input',angle:a,boost}))}},50);
-function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${me.name}</b>${isAdmin?' · YÖNETİCİ':''}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle" class="secondary" style="margin-top:8px">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;const toggle=document.getElementById('immortalToggle');if(toggle)toggle.onclick=()=>ws.send(JSON.stringify({type:'toggleImmortal'}));const top=[...state.players].sort((a,b)=>b.length-a.length).slice(0,8);document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${p.name} — ${Math.floor(p.length)}`).join('<br>')}
-function draw(){requestAnimationFrame(draw);ctx.clearRect(0,0,innerWidth,innerHeight);ctx.fillStyle='#07111d';ctx.fillRect(0,0,innerWidth,innerHeight);if(!state)return;
-const cx=me?.x??state.world/2,cy=me?.y??state.world/2;ctx.save();ctx.translate(innerWidth/2-cx*scale,innerHeight/2-cy*scale);ctx.scale(scale,scale);
-ctx.strokeStyle='#142a3d';ctx.lineWidth=1;for(let x=0;x<=state.world;x+=100){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,state.world);ctx.stroke()}for(let y=0;y<=state.world;y+=100){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(state.world,y);ctx.stroke()}
-for(const f of state.food){ctx.fillStyle='#f7c85b';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill()}
-for(const p of state.players){if(!p.alive)continue;const color=p.id===id?'#35d0a0':'#f06c9b';for(let i=p.segments.length-1;i>=0;i--){const s=p.segments[i];ctx.fillStyle=color;ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);ctx.fill()}ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText(p.name,p.x+10,p.y-12)}
-ctx.restore();
-rctx.clearRect(0,0,150,150);rctx.strokeStyle='#6c879d';rctx.beginPath();rctx.arc(75,75,72,0,Math.PI*2);rctx.stroke();for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=p.id===id?'#35d0a0':'#f06c9b';rctx.beginPath();rctx.arc(p.x/state.world*140+5,p.y/state.world*140+5,3,0,Math.PI*2);rctx.fill()}}
+function updateHud(){if(!me||!state)return;document.getElementById('hud').innerHTML=`<b>${me.name}</b>${isAdmin?' · YÖNETİCİ':''}<br>Uzunluk: ${Math.floor(me.length)}<br>Oyuncu: ${state.players.length}/20<br>Ölümsüzlük: ${state.immortalMode?'AÇIK':'KAPALI'}${isAdmin?'<br><button id="immortalToggle" class="secondary" style="margin-top:8px">Ölümsüzlüğü '+(state.immortalMode?'Kapat':'Aç')+'</button>':''}`;// Use pointerdown delegation: the HUD is redrawn every server tick,
+ // so the button element itself is replaced frequently.
+const top=[...state.players].sort((a,b)=>b.length-a.length).slice(0,8);document.getElementById('leader').innerHTML='<b>🏆 Sıralama</b><br>'+top.map((p,i)=>`${i+1}. ${p.name} — ${Math.floor(p.length)}`).join('<br>')}
+document.getElementById('hud').addEventListener('pointerdown',e=>{
+ const button=e.target.closest('#immortalToggle');
+ if(!button || !isAdmin || ws?.readyState!==1) return;
+ e.preventDefault();
+ ws.send(JSON.stringify({type:'toggleImmortal'}));
+});
+const skinColors={emerald:"#35d0a0",ruby:"#f06c9b",ocean:"#45a6ff",sunset:"#ff9b54",violet:"#a78bfa",gold:"#f7c85b",ice:"#8de5ef",neon:"#b7f34a"};
+const smooth=new Map();
+let lastFrame=performance.now();
+function draw(now=performance.now()){
+ requestAnimationFrame(draw);
+ const dt=Math.min(50,now-lastFrame); lastFrame=now;
+ const blend=1-Math.pow(0.0008,dt/16.67);
+ ctx.clearRect(0,0,innerWidth,innerHeight);
+ ctx.fillStyle='#07111d';ctx.fillRect(0,0,innerWidth,innerHeight);
+ if(!state)return;
+ // Smooth player head positions and segment trails between 20 Hz server snapshots.
+ for(const p of state.players){
+   let r=smooth.get(p.id);
+   if(!r){r={x:p.x,y:p.y,segments:p.segments.map(s=>({x:s.x,y:s.y}))};smooth.set(p.id,r);}
+   r.x+=(p.x-r.x)*blend; r.y+=(p.y-r.y)*blend;
+   const n=Math.min(p.segments.length,220);
+   if(r.segments.length!==n) r.segments=p.segments.slice(0,n).map(s=>({x:s.x,y:s.y}));
+   for(let i=0;i<n;i++){
+     const target=p.segments[i],seg=r.segments[i];
+     seg.x+=(target.x-seg.x)*blend; seg.y+=(target.y-seg.y)*blend;
+   }
+ }
+ for(const key of [...smooth.keys()]) if(!state.players.some(p=>p.id===key)) smooth.delete(key);
+ const myRender=me?smooth.get(me.id):null;
+ const cx=myRender?.x??state.world/2,cy=myRender?.y??state.world/2;
+ ctx.save();ctx.translate(innerWidth/2-cx*scale,innerHeight/2-cy*scale);ctx.scale(scale,scale);
+ // World boundary is visible and lethal.
+ ctx.fillStyle='#091827';ctx.fillRect(0,0,state.world,state.world);
+ ctx.strokeStyle='#e05b6b';ctx.lineWidth=12;ctx.strokeRect(0,0,state.world,state.world);
+ ctx.strokeStyle='#142a3d';ctx.lineWidth=1;
+ const left=Math.max(0,Math.floor((cx-innerWidth/(2*scale))/100)*100);
+ const right=Math.min(state.world,Math.ceil((cx+innerWidth/(2*scale))/100)*100);
+ const top=Math.max(0,Math.floor((cy-innerHeight/(2*scale))/100)*100);
+ const bottom=Math.min(state.world,Math.ceil((cy+innerHeight/(2*scale))/100)*100);
+ for(let x=left;x<=right;x+=100){ctx.beginPath();ctx.moveTo(x,top);ctx.lineTo(x,bottom);ctx.stroke()}
+ for(let y=top;y<=bottom;y+=100){ctx.beginPath();ctx.moveTo(left,y);ctx.lineTo(right,y);ctx.stroke()}
+ for(const f of state.food){
+   if(Math.abs(f.x-cx)>innerWidth/(2*scale)+30||Math.abs(f.y-cy)>innerHeight/(2*scale)+30)continue;
+   ctx.fillStyle='#f7c85b';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill();
+ }
+ for(const p of state.players){
+   if(!p.alive)continue;
+   const r=smooth.get(p.id);if(!r)continue;
+   const color=skinColors[p.skin]||'#35d0a0';
+   const segs=r.segments;
+   // Draw tail-to-head with subtle highlight for a smoother, polished snake.
+   for(let i=segs.length-1;i>=0;i--){
+     const s=segs[i],fade=0.68+0.32*(1-i/Math.max(1,segs.length));
+     ctx.globalAlpha=fade;ctx.fillStyle=color;ctx.beginPath();ctx.arc(s.x,s.y,7,0,Math.PI*2);ctx.fill();
+     ctx.globalAlpha=1;
+     if(i%5===0){ctx.fillStyle='rgba(255,255,255,.16)';ctx.beginPath();ctx.arc(s.x-2,s.y-2,2.2,0,Math.PI*2);ctx.fill();}
+   }
+   ctx.fillStyle='white';ctx.font='12px system-ui';ctx.fillText(p.name,r.x+10,r.y-12);
+ }
+ ctx.restore();
+ rctx.clearRect(0,0,150,150);rctx.strokeStyle='#6c879d';rctx.beginPath();rctx.arc(75,75,72,0,Math.PI*2);rctx.stroke();
+ for(const p of state.players){if(!p.alive)continue;rctx.fillStyle=skinColors[p.skin]||'#35d0a0';rctx.beginPath();rctx.arc(p.x/state.world*140+5,p.y/state.world*140+5,3,0,Math.PI*2);rctx.fill();}
+}
 requestAnimationFrame(draw);
 </script></body></html>
